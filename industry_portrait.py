@@ -41,6 +41,7 @@ from industry_groups import (
     normalize_code,
 )
 from preprocess import add_iqr_flags
+from stat_tests import compare_two_groups
 
 MEDIAN_COLS = [
     "revenue",
@@ -87,7 +88,18 @@ ASSIGN_NAME = "industry_assignments.csv"
 COVERAGE_NAME = "industry_coverage.csv"
 SENSITIVITY_NAME = "industry_sensitivity.csv"
 ASSOC_NAME = "industry_assoc.csv"
+HYPOTHESIS_NAME = "industry_hypothesis_tests.csv"
 REPORT_NAME = "industry_portrait.md"
+
+HYPOTHESIS_COLS = [
+    ("dso", "DSO (天)", False),
+    ("dio", "DIO (天)", False),
+    ("ccc", "现金周期 CCC (天)", False),
+    ("gross_margin", "毛利率", True),
+    ("net_margin", "净利率", True),
+    ("accruals_to_revenue", "应计/收入", True),
+    ("roe", "ROE", True),
+]
 
 SENSITIVITY_COLS = [
     "dso",
@@ -560,7 +572,36 @@ def _sensitivity_md(sensitivity, fields, industries=None):
     return lines
 
 
-def render_report(summary, n_total, coverage=None, sensitivity=None, assoc=None):
+def hypothesis_tests_table(labeled, treatments=("quality", "iqr"), n_boot=2000, seed=42):
+    """Non-parametric Mann-Whitney U + Bootstrap 95% CI: Software & IT vs Manufacturing."""
+    rows = []
+    if labeled is None or labeled.empty or "industry" not in labeled.columns:
+        return pd.DataFrame()
+    sw_part = labeled[labeled["industry"] == GROUP_SOFTWARE]
+    mfg_part = labeled[labeled["industry"] == GROUP_MANUFACTURING]
+    for field, label, as_pct in HYPOTHESIS_COLS:
+        if field not in labeled.columns:
+            continue
+        for treatment in treatments:
+            if treatment == "quality":
+                sw_mask = _median_mask(sw_part, field)
+                mfg_mask = _median_mask(mfg_part, field)
+            elif treatment == "iqr":
+                sw_mask = _median_mask(sw_part, field) & _flag_false(sw_part, f"{field}_iqr_out")
+                mfg_mask = _median_mask(mfg_part, field) & _flag_false(mfg_part, f"{field}_iqr_out")
+            else:
+                sw_mask = _definition_mask(sw_part, field)
+                mfg_mask = _definition_mask(mfg_part, field)
+            sw_vals = pd.to_numeric(sw_part[field], errors="coerce").where(sw_mask).dropna()
+            mfg_vals = pd.to_numeric(mfg_part[field], errors="coerce").where(mfg_mask).dropna()
+            res = compare_two_groups(sw_vals, mfg_vals, field=field, treatment=treatment, n_boot=n_boot, seed=seed)
+            res["label"] = label
+            res["as_pct"] = as_pct
+            rows.append(res)
+    return pd.DataFrame(rows)
+
+
+def render_report(summary, n_total, coverage=None, sensitivity=None, assoc=None, tests=None):
     """Question-driven findings. Extra tables are optional so old tests still call this."""
     mfg = _row(summary, GROUP_MANUFACTURING)
     sw = _row(summary, GROUP_SOFTWARE)
@@ -618,7 +659,7 @@ def render_report(summary, n_total, coverage=None, sensitivity=None, assoc=None)
         )
     if sensitivity is not None and not sensitivity.empty:
         lines += ["", "### 稳健（DSO / DIO / CCC）", ""]
-        lines.append("IQR 围栏在全样本上算，与 `preprocess.py` 一致。软件只有二十多家，组内 IQR 不稳定。")
+        lines.append("IQR 围栏在全样本上算，与 `preprocess.py` 一致，便于跨行业同尺度对照。")
         lines.append("")
         lines += _sensitivity_md(sensitivity, ["dso", "dio", "ccc"])
         dso_holds = _order_holds(sensitivity, "dso", higher=GROUP_SOFTWARE, lower=GROUP_MANUFACTURING)
@@ -677,6 +718,33 @@ def render_report(summary, n_total, coverage=None, sensitivity=None, assoc=None)
         for _, row in assoc.iterrows():
             rho = "n/a" if pd.isna(row["spearman"]) else f"{float(row['spearman']):.3f}"
             lines.append(f"| {row['pair']} | {int(row['n'])} | {rho} |")
+    if tests is not None and not tests.empty:
+        lines += [
+            "",
+            "## 非参数统计检验（软件信息 vs 制造）",
+            "",
+            "采用双侧 Mann-Whitney U 检验（含秩和纠偏）与 2,000 次 Bootstrap 中位数差（软件 − 制造）95% 置信区间。",
+            "",
+            "| 指标 | 口径 | 软件 (n) | 制造 (n) | 中位数差 (95% CI) | Mann-Whitney p | 效应量 r |",
+            "|------|------|----------|----------|-------------------|----------------|----------|",
+        ]
+        for _, row in tests.iterrows():
+            as_pct = bool(row.get("as_pct", False))
+            if pd.isna(row["median_x"]) or pd.isna(row["median_y"]):
+                continue
+            if as_pct:
+                sx = f"{row['median_x']*100:.1f}% ({int(row['n_x'])})"
+                sy = f"{row['median_y']*100:.1f}% ({int(row['n_y'])})"
+                sd = f"{row['median_diff']*100:+.1f}pp [{row['ci_low']*100:+.1f}, {row['ci_high']*100:+.1f}]"
+            else:
+                sx = f"{row['median_x']:.0f}天 ({int(row['n_x'])})"
+                sy = f"{row['median_y']:.0f}天 ({int(row['n_y'])})"
+                sd = f"{row['median_diff']:+.0f}天 [{row['ci_low']:+.0f}, {row['ci_high']:+.0f}]"
+            pv = "n/a" if pd.isna(row["p_value"]) else ("<0.001" if row["p_value"] < 0.001 else f"{row['p_value']:.3f}")
+            rb = "n/a" if pd.isna(row["rank_biserial"]) else f"{row['rank_biserial']:+.2f}"
+            lines.append(
+                f"| {row['label']} | {TREAT_LABEL.get(row['treatment'], row['treatment'])} | {sx} | {sy} | {sd} | {pv} | {rb} |"
+            )
 
     lines += ["", "## 读数", ""]
     if mfg is not None and sw is not None:
@@ -1189,6 +1257,7 @@ def main(metrics_path=None, csv_dir=None, pdf_dir=None, output_dir=None, report_
     coverage = question_coverage(labeled)
     sensitivity = sensitivity_table(labeled)
     assoc = pairwise_spearman(labeled)
+    tests = hypothesis_tests_table(labeled)
 
     assign_path = os.path.join(output_dir, ASSIGN_NAME)
     assign_cols = [
@@ -1213,10 +1282,12 @@ def main(metrics_path=None, csv_dir=None, pdf_dir=None, output_dir=None, report_
     sensitivity.to_csv(sens_path, index=False, encoding="utf-8-sig")
     assoc_path = os.path.join(output_dir, ASSOC_NAME)
     assoc.to_csv(assoc_path, index=False, encoding="utf-8-sig")
+    tests_path = os.path.join(output_dir, HYPOTHESIS_NAME)
+    tests.to_csv(tests_path, index=False, encoding="utf-8-sig")
 
     report = render_report(
         summary, n_total=len(labeled),
-        coverage=coverage, sensitivity=sensitivity, assoc=assoc,
+        coverage=coverage, sensitivity=sensitivity, assoc=assoc, tests=tests,
     )
     md_path = os.path.join(output_dir, REPORT_NAME)
     with open(md_path, "w", encoding="utf-8") as handle:

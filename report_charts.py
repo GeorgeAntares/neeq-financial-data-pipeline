@@ -221,6 +221,10 @@ def waterfall_steps(row):
         running = _add_residual(steps, running, op, "其他至营业利润")
         steps.append({"label": "营业利润", "kind": "total", "value": op})
         running = op
+        tax = _num(_get(row, "income_tax"))
+        if np.isfinite(tax):
+            steps.append({"label": "所得税费用", "kind": "delta", "value": -tax})
+            running = running - tax
         if np.isfinite(np_amt):
             running = _add_residual(steps, running, np_amt, "税及其他")
             steps.append({"label": "净利润", "kind": "total", "value": np_amt})
@@ -685,13 +689,15 @@ def draw_flag_chips(ax, rows):
         return
     state_text = {STATE_ON: "触发", STATE_OFF: "未触发", STATE_NA: "缺科目"}
     n = len(rows)
-    cols = 3
+    cols = 4 if n > 6 else 3
     rows_n = int(np.ceil(n / cols))
     for i, item in enumerate(rows):
         r, c = divmod(i, cols)
-        x = c / cols + 0.01
+        row_items = min(cols, n - r * cols)
+        x_offset = (cols - row_items) / (2.0 * cols)
+        x = x_offset + c / cols + 0.008
         y = 1 - (r + 1) / rows_n + 0.06 / rows_n
-        w = 1 / cols - 0.03
+        w = 1 / cols - 0.022
         h = 1 / rows_n - 0.12 / rows_n
         if item["state"] == STATE_ON:
             face, tc = FLAG, "#FFFFFF"

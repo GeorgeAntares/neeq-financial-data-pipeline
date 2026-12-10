@@ -90,7 +90,8 @@ WATERFALL_LABEL_EN = {
     "财务费用": "Finance",
     "其他至营业利润": "Other\nOp.",
     "营业利润": "Op.\nProfit",
-    "税及其他": "Tax &\nOther",
+    "所得税费用": "Income\nTax",
+    "税及其他": "Other\nNon-Op",
     "净利润": "Net\nProfit",
 }
 
@@ -126,6 +127,7 @@ FLAG_LABEL_EN = {
     "flag_other_receivables": ("High Other Rec.", "Other Receivables / Assets ≥10%"),
     "flag_goodwill": ("High Goodwill", "Goodwill / Assets ≥10%"),
     "flag_core_profit_off": ("Core Profit Off", "Op. Profit / (Op. + Non-Op.) outside 90–110%"),
+    "flag_subsidy_dependent": ("Subsidy Dependent", "Other Income / Operating Profit ≥30%"),
     "flag_cash_conversion_low": ("Low Cash Conv.", "Sales Cash / Revenue <80%"),
     "flag_interest_cover_weak": ("Weak Int. Cover", "Operating Profit / Interest Expense <2x"),
 }
@@ -331,9 +333,30 @@ def plot_sensitivity_en(sensitivity, path):
     fig, axes = plt.subplots(1, 2, figsize=(12.6, 5.7))
     fig.subplots_adjust(top=0.72, bottom=0.11, left=0.07, right=0.97, wspace=0.25)
 
+    sw_q, _ = _sens_cell(sensitivity, GROUP_SOFTWARE, "dso", "quality")
+    mfg_q, _ = _sens_cell(sensitivity, GROUP_MANUFACTURING, "dso", "quality")
+    sw_iqr, _ = _sens_cell(sensitivity, GROUP_SOFTWARE, "dso", "iqr")
+    mfg_iqr, _ = _sens_cell(sensitivity, GROUP_MANUFACTURING, "dso", "iqr")
+    if np.isfinite(sw_q) and np.isfinite(mfg_q) and np.isfinite(sw_iqr) and np.isfinite(mfg_iqr):
+        if sw_q > mfg_q and sw_iqr < mfg_iqr:
+            headline_sens = "Sensitivity Check: Software DSO Reverses After Dropping IQR Outliers"
+            dso_sub = f"DSO: Software flips from {sw_q:.0f}d → {sw_iqr:.0f}d after IQR trim"
+        elif sw_q > mfg_q and abs(sw_iqr - mfg_iqr) <= 5:
+            headline_sens = f"Sensitivity Check: Software DSO Converges to Mfg After IQR Trim ({sw_iqr:.0f}d vs {mfg_iqr:.0f}d)"
+            dso_sub = f"DSO: Software {sw_q:.0f}d → {sw_iqr:.0f}d vs Mfg {mfg_q:.0f}d → {mfg_iqr:.0f}d (n.s.)"
+        elif sw_q > mfg_q and sw_iqr > mfg_iqr:
+            headline_sens = f"Sensitivity Check: Software DSO Lead Persists After IQR Trim ({sw_iqr:.0f}d vs {mfg_iqr:.0f}d)"
+            dso_sub = f"DSO: Software {sw_q:.0f}d → {sw_iqr:.0f}d vs Mfg {mfg_q:.0f}d → {mfg_iqr:.0f}d"
+        else:
+            headline_sens = "Sensitivity Check: Working Capital & Accruals Across Estimators"
+            dso_sub = f"DSO: Software {sw_q:.0f}d (IQR {sw_iqr:.0f}d) vs Mfg {mfg_q:.0f}d (IQR {mfg_iqr:.0f}d)"
+    else:
+        headline_sens = "Sensitivity Check: Working Capital & Accruals Across Estimators"
+        dso_sub = "DSO across four outlier treatments"
+
     specs = [
-        ("dso", "Days Sales Outstanding (DSO, days)", "DSO: Software flips from 179d → 97d after IQR trim", False),
-        ("accruals_to_revenue", "Accruals / Revenue (%)", "Accruals: Manufacturing & Software medians stay flat", True),
+        ("dso", "Days Sales Outstanding (DSO, days)", dso_sub, False),
+        ("accruals_to_revenue", "Accruals / Revenue (%)", "Accruals: Manufacturing & Software medians across estimators", True),
     ]
     x = np.arange(len(industries))
     width = 0.18
@@ -388,7 +411,7 @@ def plot_sensitivity_en(sensitivity, path):
     fig.text(
         0.07,
         0.935,
-        "Sensitivity Check: Software DSO Advantage Reverses After Dropping 3 IQR Outliers",
+        headline_sens,
         fontsize=13.5,
         color=INK,
         fontweight="bold",
@@ -735,13 +758,16 @@ def plot_firm_tearsheet_en(row, medians, path):
     ax_fl = fig.add_subplot(gs[3, :])
     hide_axes(ax_fl)
     state_en = {STATE_ON: "TRIGGERED", STATE_OFF: "Clear", STATE_NA: "Missing line item"}
-    cols = 3
-    rows_n = int(np.ceil(len(flags) / cols))
+    n_fl = len(flags)
+    cols = 4 if n_fl > 6 else 3
+    rows_n = int(np.ceil(n_fl / cols))
     for i, item in enumerate(flags):
         r, c = divmod(i, cols)
-        x = c / cols + 0.008
+        row_items = min(cols, n_fl - r * cols)
+        x_offset = (cols - row_items) / (2.0 * cols)
+        x = x_offset + c / cols + 0.007
         y = 1 - (r + 1) / rows_n + 0.07 / rows_n
-        w = 1 / cols - 0.024
+        w = 1 / cols - 0.018
         h = 1 / rows_n - 0.14 / rows_n
         if item["state"] == STATE_ON:
             face, tc = FLAG, "#FFFFFF"
@@ -762,8 +788,8 @@ def plot_firm_tearsheet_en(row, medians, path):
             )
         )
         title_en, rule_en = FLAG_LABEL_EN[item["field"]]
-        ax_fl.text(x + 0.014, y + h * 0.64, f"{title_en}  ·  {state_en[item['state']]}", transform=ax_fl.transAxes, fontsize=8.8, color=tc, fontweight="bold" if item["state"] == STATE_ON else "regular", ha="left", va="center")
-        ax_fl.text(x + 0.014, y + h * 0.26, rule_en, transform=ax_fl.transAxes, fontsize=7.2, color=tc, ha="left", va="center", alpha=0.88)
+        ax_fl.text(x + 0.010, y + h * 0.64, f"{title_en} · {state_en[item['state']]}", transform=ax_fl.transAxes, fontsize=8.0 if cols == 4 else 8.8, color=tc, fontweight="bold" if item["state"] == STATE_ON else "regular", ha="left", va="center")
+        ax_fl.text(x + 0.010, y + h * 0.26, rule_en, transform=ax_fl.transAxes, fontsize=6.6 if cols == 4 else 7.2, color=tc, ha="left", va="center", alpha=0.88)
 
     ax_fl.set_title(
         "Red-flag screen: " + (", ".join(triggered_en) if triggered_en else "None triggered"),

@@ -3,7 +3,7 @@
 按竞赛常用顺序：备份 → 字段体检 → 统一缺失标记 → 按机制处理缺失 → 异常值 → 去重/类型 → 无量纲化 → 处理前后对比。
 对象是公司级宽表（PDF/CSV 原件不动）。单期截面，不按城市×年份对整张表插值，也不跨公司填净利润。
 
-工作副本 195 行。主键重复 0 条（已按 stock_code+year 去重，保留首行）。
+工作副本 865 行。主键重复 0 条（已按 stock_code+year 去重，保留首行）。
 
 ## 1. 备份
 
@@ -13,28 +13,34 @@
 
 | 字段 | 缺失率 | 唯一值 | 最小 | 中位数 | 最大 | 偏度 | 负数个数 |
 |------|--------|--------|------|--------|------|------|----------|
-| revenue | 0.0% | 195 | 248297.840 | 164331747.870 | 17463650272.140 | 11.45 | 0 |
-| cogs | 4.1% | 187 | 6.300 | 115324989.580 | 14136833398.750 | 10.87 | 0 |
-| net_profit | 35.9% | 125 | -367104402.920 | 1507221.140 | 134127388.120 | -3.56 | 54 |
-| total_assets | 10.3% | 175 | 1184218.460 | 333139390.030 | 3103110251.540 | 1.93 | 0 |
-| equity | 11.3% | 173 | -15848347.430 | 167860503.570 | 2214459646.760 | 2.54 | 6 |
-| accounts_receivable | 12.3% | 171 | 6.300 | 51142106.340 | 1601139267.400 | 4.28 | 0 |
-| inventory | 17.4% | 161 | 6.700 | 34911764.130 | 7833153366.750 | 11.64 | 0 |
-| accounts_payable | 9.2% | 177 | 6.170 | 25349570.920 | 876479141.820 | 3.62 | 0 |
-| ocf | 21.0% | 154 | -596312207.210 | 10637108.900 | 211264500.320 | -3.80 | 46 |
-| gross_margin | 4.1% | 187 | -9.318 | 0.260 | 1.000 | -10.96 | 15 |
-| net_margin | 35.9% | 125 | -402.659 | 0.015 | 0.344 | -11.16 | 54 |
-| roe | 44.1% | 109 | -1.371 | 0.024 | 0.998 | -1.52 | 43 |
-| current_ratio | 14.9% | 166 | 0.138 | 1.499 | 15.390 | 3.32 | 0 |
-| debt_ratio | 15.9% | 164 | 0.011 | 0.521 | 4.457 | 5.03 | 0 |
-| dso | 12.3% | 171 | 6.068e-06 | 115.853 | 15141.266 | 12.58 | 0 |
-| dio | 20.5% | 155 | 0.839 | 115.117 | 100550.523 | 11.72 | 0 |
-| dpo | 12.3% | 171 | 0.558 | 104.829 | 1875848.405 | 13.08 | 0 |
-| ccc | 24.1% | 148 | -1775188.640 | 149.367 | 17798.565 | -12.16 | 15 |
-| accruals_to_revenue | 44.1% | 109 | -261.702 | -0.045 | 4.620 | -10.39 | 82 |
-| ar_to_revenue | 12.3% | 171 | 1.662e-08 | 0.317 | 41.483 | 12.58 | 0 |
-| inventory_to_revenue | 17.4% | 161 | 1.768e-08 | 0.229 | 27.779 | 7.91 | 0 |
-| ocf_to_revenue | 21.0% | 154 | -140.957 | 0.074 | 1.740 | -12.35 | 46 |
+| revenue | 0.0% | 865 | 248297.840 | 143744732.880 | 69948403365.770 | 27.10 | 0 |
+| cogs | 2.4% | 844 | 0.000 | 98512571.505 | 69416553994.660 | 27.23 | 0 |
+| net_profit | 0.7% | 859 | -356606246.090 | 2547616.880 | 271884084.420 | 0.42 | 321 |
+| total_assets | 17.1% | 717 | 556785.940 | 261049682.210 | 8253740817.350 | 4.87 | 0 |
+| equity | 20.1% | 691 | -235615022.170 | 128341201.180 | 7014470880.710 | 8.65 | 26 |
+| accounts_receivable | 14.5% | 714 | 0.000 | 38964658.595 | 1082591094.940 | 3.23 | 0 |
+| inventory | 20.2% | 670 | 0.000 | 29322217.710 | 1516181033.040 | 5.09 | 0 |
+| accounts_payable | 23.1% | 665 | 5.170 | 22985516.320 | 1627063374.170 | 6.37 | 0 |
+| ocf | 1.3% | 854 | -532619569.130 | 6835996.080 | 956306147.940 | 3.35 | 258 |
+| gross_margin | 2.4% | 844 | -3.060 | 0.259 | 1.000 | -5.70 | 28 |
+| net_margin | 0.7% | 859 | -402.659 | 0.022 | 0.881 | -26.47 | 321 |
+| roe | 23.8% | 659 | -5.737 | 0.035 | 1.337 | -5.57 | 234 |
+| current_ratio | 19.5% | 696 | 0.022 | 1.520 | 28.299 | 5.66 | 0 |
+| debt_ratio | 22.1% | 674 | 0.025 | 0.509 | 4.457 | 3.91 | 0 |
+| dso | 14.5% | 740 | 0.000 | 100.375 | 15141.266 | 18.99 | 0 |
+| dio | 21.8% | 675 | 0.000 | 101.609 | 100550.523 | 23.35 | 0 |
+| dpo | 24.6% | 652 | 7.732e-06 | 85.361 | 1875848.405 | 25.53 | 0 |
+| ccc | 30.6% | 600 | -1775188.640 | 129.789 | 17798.565 | -24.48 | 81 |
+| accruals_to_revenue | 2.0% | 848 | -261.702 | -0.052 | 4.620 | -22.80 | 588 |
+| ar_to_revenue | 14.5% | 740 | 0.000 | 0.275 | 41.483 | 18.99 | 0 |
+| inventory_to_revenue | 20.2% | 689 | 0.000 | 0.197 | 30.362 | 12.11 | 0 |
+| ocf_to_revenue | 1.3% | 854 | -140.957 | 0.064 | 58.095 | -20.52 | 258 |
+| cash_conversion | 1.3% | 854 | 0.055 | 1.023 | 50.352 | 14.49 | 0 |
+| core_profit_ratio | 0.1% | 762 | -3.495 | 1.000 | 27.592 | 26.32 | 3 |
+| cash_ratio | 23.2% | 664 | 0.000 | 0.200 | 17.589 | 7.80 | 0 |
+| operating_margin | 0.1% | 864 | -402.096 | 0.024 | 0.836 | -26.67 | 322 |
+| other_receivables_to_assets | 24.4% | 654 | 4.723e-09 | 0.007 | 0.795 | 8.23 | 0 |
+| interest_coverage | 9.7% | 781 | -65921.148 | 2.609 | 27438.876 | -17.05 | 286 |
 
 偏度明显的比率用中位数和分位截尾，不用均值描述中心。
 
@@ -45,13 +51,16 @@
 | 字段 | 缺失率 | 机制 | 做法 | 理由 |
 |------|--------|------|------|------|
 | revenue | 0.0% | sample_screen | already_dropped_below_100k | 低于 10 万元多半是附注编号，删行属于样本筛选。 |
-| net_profit | 35.9% | parser_truncation | keep_nan | 第一张利润表在净利润行前截断。均值填充会把没读到的公司当成平均盈利。截断 70 家。 |
-| ocf | 21.0% | truncated_or_no_statement | keep_nan | 有现金流量表但缺经营净额行，或根本没有该表。不跨公司插值。truncated=38，no_statement=3。 |
-| inventory | 17.4% | row_absent_not_zero | keep_nan_distinct_from_zero | 缺存货行不是存货为 0。软件缺行更常见，填 0 会压低 DIO。zero=0，missing=34。 |
-| cogs | 4.1% | cost_source | no_fill_from_total_operating_cost | 营业总成本含期间费用，不能拿去算毛利。 |
-| gross_margin | 4.1% | invalid_if_not_cogs | set_nan_when_gm_invalid | 只有营业成本口径才保留毛利率。 |
-| roe | 44.1% | negative_equity | set_nan | 权益非正时 ROE 没有经济含义，冻结而不是填中位数。 |
-| dso | 12.3% | economic_cap | flag_exclude_from_median | 天数 > 730 视为异常周转，中位数不用这些点；原始值保留。 |
+| net_profit | 0.7% | parser_truncation | keep_nan | 第一张利润表在净利润行前截断。均值填充会把没读到的公司当成平均盈利。截断 6 家。 |
+| ocf | 1.3% | truncated_or_no_statement | keep_nan | 有现金流量表但缺经营净额行，或根本没有该表。不跨公司插值。truncated=4，no_statement=7。 |
+| inventory | 20.2% | row_absent_not_zero | keep_nan_distinct_from_zero | 缺存货行不是存货为 0。软件缺行更常见，填 0 会压低 DIO。zero=2，missing=175。 |
+| cogs | 2.4% | cost_source | no_fill_from_total_operating_cost | 营业总成本含期间费用，不能拿去算毛利。 |
+| gross_margin | 2.4% | invalid_if_not_cogs | set_nan_when_gm_invalid | 只有营业成本口径才保留毛利率。 |
+| roe | 23.8% | negative_equity | set_nan | 权益非正时 ROE 没有经济含义，冻结而不是填中位数。 |
+| dso | 14.5% | economic_cap | flag_exclude_from_median | 天数 > 730 视为异常周转，中位数不用这些点；原始值保留。 |
+| cash | 13.5% | row_absent | keep_nan | 货币资金空单元格保持缺失，不按 0 填。 |
+| operating_profit | 0.1% | parser_truncation_or_absent | keep_nan | 营业利润与净利润一样可能被第一张表截断，不填。 |
+| sales_cash | 1.3% | row_absent | keep_nan | 销售商品收现缺行则收现率缺失，不用 0。 |
 
 分类信息（存货缺失、成本口径、截断）单独成列，相当于把「缺失」本身留下。
 
@@ -62,32 +71,50 @@ DSO/DIO/DPO 另加 730 天经济帽。营收的 IQR 离群当作真实规模差�
 
 | 字段 | IQR 下界 | IQR 上界 | 离群家数 | 处理 |
 |------|----------|----------|----------|------|
-| gross_margin | -0.158 | 0.688 | 12 | winsorize_1_99 |
-| net_margin | -0.465 | 0.381 | 18 | winsorize_1_99 |
-| roe | -0.458 | 0.428 | 13 | winsorize_1_99 |
-| asset_turnover | -0.339 | 1.507 | 8 | winsorize_1_99 |
-| equity_multiplier | -0.392 | 4.702 | 13 | winsorize_1_99 |
-| current_ratio | -1.047 | 4.597 | 16 | winsorize_1_99 |
-| debt_ratio | -0.150 | 1.182 | 5 | winsorize_1_99 |
-| ar_to_revenue | -0.466 | 1.186 | 14 | winsorize_1_99 |
-| inventory_to_revenue | -0.334 | 0.889 | 18 | winsorize_1_99 |
-| ocf_to_revenue | -0.299 | 0.449 | 14 | winsorize_1_99 |
-| accruals_to_revenue | -0.517 | 0.310 | 16 | winsorize_1_99 |
-| dso | -170.105 | 433.049 | 14 | economic_cap_730_and_winsorize_1_99 |
-| dio | -181.180 | 473.054 | 17 | economic_cap_730_and_winsorize_1_99 |
-| dpo | -132.477 | 352.574 | 17 | economic_cap_730_and_winsorize_1_99 |
-| operating_cycle | -237.576 | 895.196 | 14 | economic_cap_730_and_winsorize_1_99 |
-| ccc | -281.308 | 667.653 | 16 | economic_cap_730_and_winsorize_1_99 |
-| revenue_yoy | -0.670 | 0.636 | 14 | winsorize_1_99 |
-| net_profit_yoy | -2.401 | 2.164 | 19 | winsorize_1_99 |
-| ocf_yoy | -3.046 | 3.852 | 24 | winsorize_1_99 |
-| revenue | -476278904.350 | 940422753.970 | 17 | keep_real_extreme |
+| gross_margin | -0.153 | 0.693 | 34 | winsorize_1_99 |
+| net_margin | -0.328 | 0.332 | 107 | winsorize_1_99 |
+| roe | -0.397 | 0.444 | 69 | winsorize_1_99 |
+| asset_turnover | -0.331 | 1.660 | 38 | winsorize_1_99 |
+| equity_multiplier | -0.444 | 4.777 | 58 | winsorize_1_99 |
+| current_ratio | -1.087 | 4.611 | 48 | winsorize_1_99 |
+| debt_ratio | -0.181 | 1.191 | 15 | winsorize_1_99 |
+| ar_to_revenue | -0.457 | 1.121 | 56 | winsorize_1_99 |
+| inventory_to_revenue | -0.331 | 0.797 | 54 | winsorize_1_99 |
+| ocf_to_revenue | -0.297 | 0.431 | 83 | winsorize_1_99 |
+| accruals_to_revenue | -0.507 | 0.340 | 104 | winsorize_1_99 |
+| dso | -166.987 | 409.330 | 56 | economic_cap_730_and_winsorize_1_99 |
+| dio | -179.022 | 426.347 | 52 | economic_cap_730_and_winsorize_1_99 |
+| dpo | -126.477 | 323.974 | 56 | economic_cap_730_and_winsorize_1_99 |
+| operating_cycle | -260.819 | 808.053 | 45 | economic_cap_730_and_winsorize_1_99 |
+| ccc | -239.761 | 530.643 | 56 | economic_cap_730_and_winsorize_1_99 |
+| revenue_yoy | -0.604 | 0.627 | 77 | winsorize_1_99 |
+| net_profit_yoy | -2.248 | 2.127 | 142 | winsorize_1_99 |
+| ocf_yoy | -3.659 | 4.369 | 120 | winsorize_1_99 |
+| roa | -0.199 | 0.220 | 48 | winsorize_1_99 |
+| operating_margin | -0.345 | 0.357 | 112 | winsorize_1_99 |
+| core_profit_ratio | 0.986 | 1.009 | 262 | winsorize_1_99 |
+| sga_to_revenue | -0.165 | 0.502 | 63 | winsorize_1_99 |
+| rd_to_revenue | -0.049 | 0.176 | 65 | winsorize_1_99 |
+| finance_to_revenue | -0.027 | 0.048 | 81 | winsorize_1_99 |
+| cash_to_assets | -0.194 | 0.408 | 48 | winsorize_1_99 |
+| st_debt_to_assets | -0.270 | 0.541 | 14 | winsorize_1_99 |
+| cash_ratio | -0.659 | 1.269 | 66 | winsorize_1_99 |
+| quick_ratio | -1.053 | 3.707 | 46 | winsorize_1_99 |
+| other_receivables_to_assets | -0.024 | 0.046 | 63 | winsorize_1_99 |
+| goodwill_to_assets | -0.029 | 0.050 | 11 | winsorize_1_99 |
+| prepayments_to_assets | -0.027 | 0.053 | 79 | winsorize_1_99 |
+| customer_advances_to_revenue | -0.130 | 0.238 | 75 | winsorize_1_99 |
+| cash_conversion | 0.503 | 1.513 | 98 | winsorize_1_99 |
+| interest_coverage | -39.454 | 52.798 | 168 | winsorize_1_99 |
+| other_income_to_op | -0.353 | 0.681 | 65 | winsorize_1_99 |
+| effective_tax_rate | -0.156 | 0.338 | 84 | winsorize_1_99 |
+| revenue | -390665665.850 | 786558719.990 | 69 | keep_real_extreme |
 
 ## 6. 去重、类型、常量列
 
 - 主键 `stock_code` + `year` 去重。
 - 金额/比率列 `pd.to_numeric(..., errors='coerce')`。
-- 全相同的特征列：无（标识列如 year 即使取值相同也保留）。
+- 全相同的特征列：market。
 
 ## 7. 无量纲化与正向化
 

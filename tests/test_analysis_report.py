@@ -20,11 +20,12 @@ class AnalysisReportTest(unittest.TestCase):
         ):
             with self.subTest(heading=heading):
                 self.assertIn(heading, text)
-        self.assertIn("195", text)
+        self.assertIn("865", text)
         self.assertIn("company_metrics.py", text)
         self.assertIn("应计", text)
         self.assertIn("完整个案", text)
         self.assertIn("稳健", text)
+        self.assertIn("非参数", text)
 
 
 if __name__ == "__main__":

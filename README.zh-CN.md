@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
-  <img src="https://img.shields.io/badge/Version-0.3.1-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.4.0-blue?logo=git&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.9+-blue?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
 </p>
@@ -124,11 +124,11 @@ pdfplumber（文本层）→ PyMuPDF（备用文本）→ RapidOCR（页面截�
 
 定位修好后，36 份分层抽样：**至少一张表 100%**，**三张都可用 92%**，利润表 **97%**。剩下多半是图片型页面（本机未装 OCR）或特殊排版。
 
-## 成果预览（FY2025 截面，195 家）
+## 成果预览（FY2025 全量纯新三板截面，865 家）
 
 ![行业金融画像（英文展示版）](docs/assets/industry_board_en.png)
 
-![稳健性检验：软件 DSO 在剔除 IQR 离群后反转](docs/assets/industry_sensitivity_en.png)
+![稳健性检验：软件 DSO 扩样本后与制造趋同](docs/assets/industry_sensitivity_en.png)
 
 ![公司一页纸报告卡（839944 神州精工）](docs/assets/firm_tearsheet_en.png)
 
@@ -136,23 +136,24 @@ pdfplumber（文本层）→ PyMuPDF（备用文本）→ RapidOCR（页面截�
 
 完整报告：[`ANALYSIS_REPORT.md`](ANALYSIS_REPORT.md)（英文版：[`ANALYSIS_REPORT.en.md`](ANALYSIS_REPORT.en.md)）。指标公式：[`company_metrics_dictionary.md`](company_metrics_dictionary.md)。后续方向：[`ROADMAP.md`](ROADMAP.md)。
 
-新解析器约 255 套 CSV（只取第一张合并表，营收 ≥ 10 万元）。**预处理不是一次筛选**：解析截断、营收门槛、报表质量标记、分位截尾是四层。
+v0.4.0 已完成全量 **927 份纯新三板 2025 年报**并行重导出（0 异常，849 家三表齐全 = 91.6%，严格排除创业板/北交所），有效营收（≥ 10 万元）样本达 **865 家**（较 v0.3 扩容 4.4×），官方证监会行业自动识别率达 **98.4%**（`sector_extractor.py`）。
 
-- **195** 家。毛利只认营业成本（187 家可算，中位数 26.0%）；负权益 7 家冻结 ROE；资产负债表 158 家勾稽，只有 1 家相对差距 > 1%。净利润缺 70 家是第一张表截断。
-- 营运资金按问题完整个案：主口径软件 DSO 179 天（n=24）、制造 105 天（n=80）；去掉 IQR 离群后变成 97 对 102，长账期是右尾。制造 DIO 只略高（113 vs 100）。软件 23% 缺存货行，不是存货为 0。
-- 盈余质量：应计/收入中位数 −4.5%（n=109）。利润<0 且 OCF>0 有 21 家，利润>0 且 OCF<0 只有 12 家。IQR 后制造 / 软件应计中位数不动。
-- 行业杜邦（有效 ROE 109 家）：制造 4.4%，软件 0.5%，差在净利率。IQR 后仍是制造更高（5.9% vs 2.6%）。冻掉负权益后 ROE 与净利率 Spearman 0.90。
-- 公司报告卡（怎么赚钱 / 利润真不真 / 会不会被困住 / 当年营运与现金）。首块补抽：货币资金 173/195、销售商品收现 158/195、营业利润 126/195。最常见红旗是利息保障偏弱（54/107）和制造收现率偏低（21/90）；存贷双高、其他应收、商誉很少触发。每家一张一页纸（`*_card.png`）：KPI、利润瀑布、现金流三分类、杜邦对照、DSO/DIO/CCC、红旗。行业对应 `industry_board.png`。`chart_catalog.py` 按四问把图拷到 `output/analysis/charts/`；CSRC 门类把「其他」拆成待分类 / 未归档 / 小品类，三组中位数不变。
-- 附录：12 例现金缺口分类（训练折内 `QuantileWinsorizer` + 中位数填补，杜绝分位数泄漏）几乎没有信号（logit 5 折 ROC 0.49）；旧「OCF>0 且现金净增加>0」仍是对照。
+- **覆盖率跃升**：净利润 **99.3%（859/865，仅 6 家截断）**，OCF **98.7%（854/865）**，毛利率营业成本口径 **97.6%（844/865，中位数 25.9%）**，资产负债表勾稽通过 **644/645（99.8%）**；负权益 27 家冻结 ROE。
+- **非参数统计检验（软件 145 家 vs 制造 494 家，`stat_tests.py`）**：扩样本后软件与制造 DSO 差收窄为不显著（104 vs 97 天，`p=0.087`；去 IQR 后 95 vs 94 天，`p=0.471`）；**存货周转 DIO** 显著更快（71 vs 117 天，`p<0.001`）；**毛利率**显著更高（31.8% vs 25.0%，`p<0.001`），但**净利率**（−0.4% vs 4.2%，`p<0.001`）与 **ROE**（0.9% vs 5.4%，`p=0.007`）均显著低于制造。
+- **杜邦与 PCA**：有效正权益完整个案 **616 家**（制造 360 / 软件 93 / 其他 163，恒等式最大误差 `2.22e-16`），ROE 差异主要由净利率驱动（Spearman `0.906`）；SVD PCA（`n=515`）前三主成分解释 67.4% 方差（杠杆 / 规模 / 现金）。
+- **公司报告卡与七项红旗**：新增 **其他收益（95.7%）** 与 **所得税费用（91.6%）**；525 家盈利公司中有 **131 家（25.0%）** 触发「补助依赖偏高（其他收益/营业利润 ≥ 30%）」，其余高频红旗为利息保障偏弱（367/781 = 47.0%）与收现率偏低（148/854 = 17.3%）。
+- **无泄漏现金缺口分类（`n=848`，115 正例 = 13.6%）**：训练折内 `QuantileWinsorizer` + 中位数填补，修截断扩样本后随机森林 5 折 ROC-AUC 从 `0.34` 跃升至 **`0.638 ± 0.046`**（PR-AUC `0.226 ± 0.026`，较基线提升 66%；逻辑回归 `0.592 ± 0.050`）。
 
 ```bash
 python run_demo.py                # 零爬虫一键跑通 sample_data/ 12 家纯新三板样本
-python company_metrics.py --csv-dir output/analysis/_csv_255
+python sector_extractor.py        # 从年报 PDF 正文提取官方证监会行业（98.4%）
+python reexport_csvs.py --neeq-only --workers 6 --csv-dir output/analysis/_csv_neeq_v4
+python company_metrics.py --csv-dir output/analysis/_csv_neeq_v4 --neeq-only
 python preprocess.py              # 字段体检、缺失机制、IQR、处理前后图
-python industry_portrait.py
-python dupont_pca.py
-python cash_gap_model.py          # 需要 scikit-learn；shap 可选
-python report_card.py             # 公司四段报告卡 + 截面图
+python industry_portrait.py       # 行业画像 + Mann-Whitney U / Bootstrap 95% CI
+python dupont_pca.py              # 分行业杜邦（n=616）+ SVD PCA（n=515）
+python cash_gap_model.py          # 无泄漏折内 CV 现金缺口分类（n=848）
+python report_card.py             # 公司四段报告卡 + 七项红旗 + 一页纸截面图
 python showcase_charts.py         # 生成 docs/assets/ 英文展示图
 python chart_catalog.py           # 按四问归类现有图（默认：行业图 + 4 家例卡）
 python financial_analysis.py --csv-dir output/analysis/_csv_255
