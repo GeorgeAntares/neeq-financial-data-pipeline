@@ -18,17 +18,19 @@ class PDFParser:
         'cash_flow': 8,
     }
 
-    # 附注编号：注释31 / 五、32 / 附注 6
+    # 附注编号：注释31 / 五、32 / 五（一） / 五、（一）、1 / 六、（3） / 附注 6
     _NOTE_VALUE_RE = re.compile(
-        r'^(注释|附注|注)\s*\d+$'
-        r'|^[一二三四五六七八九十]+[、.．]\s*\d+$'
+        r'^(注释|附注|注)\s*[一二三四五六七八九十\d、.．()（）-]+$'
+        r'|^[一二三四五六七八九十]+[、.．(（]\s*[一二三四五六七八九十\d、.．()（）-]+$'
     )
 
     _TABLE_KEYWORDS = {
         'balance_sheet': {
             'positive': [
-                '货币资金', '流动资产', '资产总计', '流动负债', '合同负债',
-                '所有者权益', '应付账款', '应收账款', '固定资产', '负债合计',
+                '货币资金', '流动资产', '非流动资产', '资产总计', '流动负债',
+                '非流动负债', '合同负债', '所有者权益', '股东权益', '应付账款',
+                '应收账款', '固定资产', '负债合计', '未分配利润', '资本公积',
+                '盈余公积', '实收资本', '股本', '负债和所有者权益', '负债和股东权益',
             ],
             'negative': [
                 '营业收入', '营业总收入', '经营活动产生的现金流量',
@@ -38,23 +40,47 @@ class PDFParser:
         'income_statement': {
             'positive': [
                 '营业收入', '营业总收入', '营业成本', '营业总成本',
-                '营业利润', '利润总额', '净利润',
+                '营业利润', '利润总额', '净利润', '其他收益', '投资收益',
+                '公允价值变动', '信用减值', '资产减值', '营业外收入',
+                '所得税费用', '持续经营净利润', '综合收益', '基本每股收益',
+                '稀释每股收益', '销售费用', '管理费用', '研发费用', '财务费用',
             ],
             'negative': [
                 '合同负债', '持有待售负债', '货币资金', '资产总计',
-                '经营活动产生的现金流量', '折旧方法',
+                '流动资产合计', '流动负债合计', '经营活动产生的现金流量',
+                '折旧方法', '使用年限', '残值率',
             ],
         },
         'cash_flow': {
             'positive': [
                 '经营活动', '投资活动', '筹资活动', '销售商品',
-                '购买商品', '现金及现金等价物',
+                '购买商品', '现金及现金等价物', '收回投资', '购建固定资产',
+                '吸收投资', '取得借款', '偿还债务', '支付给职工',
+                '支付的各项税费', '现金流量净额', '期末现金及现金等价物',
             ],
             'negative': [
                 '营业收入', '营业总收入', '资产总计', '合同负债',
-                '折旧方法',
+                '流动资产合计', '折旧方法', '使用年限', '残值率',
             ],
         },
+    }
+
+    _STATEMENT_OPEN_ANCHORS = {
+        'balance_sheet': ('货币资金', '流动资产：', '流动资产:'),
+        'income_statement': ('一、营业总收入', '一、营业收入', '营业总收入'),
+        'cash_flow': ('一、经营活动产生的现金流量', '销售商品、提供劳务收到的现金'),
+    }
+
+    _PARENT_TITLES = {
+        'balance_sheet': '母公司资产负债表',
+        'income_statement': '母公司利润表',
+        'cash_flow': '母公司现金流量表',
+    }
+
+    _STATEMENT_END_ANCHORS = {
+        'balance_sheet': ('负债和所有者权益', '负债和股东权益'),
+        'income_statement': ('基本每股收益', '稀释每股收益'),
+        'cash_flow': ('期末现金及现金等价物余额',),
     }
     
     # 三大报表的识别特征
@@ -92,24 +118,28 @@ class PDFParser:
         try:
             with pdfplumber.open(pdf_path) as pdf:
                 total_pages = len(pdf.pages)
-                
-                statement_ranges = self._find_statement_pages(pdf, total_pages)
-                
-                # 如果 pdfplumber 找不到报表范围，用 pymupdf 找
-                if len(statement_ranges) < 2:
-                    logger.info(f'pdfplumber只找到{len(statement_ranges)}张报表，尝试pymupdf定位')
-                    pymupdf_ranges = self._find_statement_pages_pymupdf(pdf_path, total_pages)
-                    if len(pymupdf_ranges) > len(statement_ranges):
-                        statement_ranges = pymupdf_ranges
+
+                # 先用 PyMuPDF 定位起始页（全书文本扫描比 pdfplumber 快 ~30 倍）；
+                # 未找齐三张表时再用 pdfplumber 补充定位。
+                statement_ranges = self._find_statement_pages_pymupdf(pdf_path, total_pages)
+                if len(statement_ranges) < 3:
+                    plumber_ranges = self._find_statement_pages(pdf, total_pages)
+                    if len(plumber_ranges) > len(statement_ranges):
+                        statement_ranges = plumber_ranges
+                    else:
+                        for k, v in plumber_ranges.items():
+                            if k not in statement_ranges:
+                                statement_ranges[k] = v
                 
                 logger.info(f'报表页码范围: {statement_ranges}')
                 
                 for stmt_type, (start_page, end_page) in statement_ranges.items():
                     all_rows = []
                     columns = None
+                    stop_statement = False
                     
                     for pn in range(start_page, end_page + 1):
-                        if pn > total_pages:
+                        if pn > total_pages or stop_statement:
                             break
                         
                         tables = self._extract_tables_from_page(pdf.pages[pn - 1])
@@ -121,6 +151,10 @@ class PDFParser:
                                 
                                 if not rows:
                                     continue
+
+                                if self._is_statement_restart(rows, all_rows, stmt_type):
+                                    stop_statement = True
+                                    break
                                 
                                 if columns is None:
                                     if self._is_valid_header(rows[0]):
@@ -135,6 +169,9 @@ class PDFParser:
                                         filtered_rows.append(row)
                                 
                                 all_rows.extend(filtered_rows)
+                                if self._has_statement_ended(all_rows, stmt_type):
+                                    stop_statement = True
+                                    break
                     
                     if columns:
                         df = self._rows_to_dataframe(all_rows, columns)
@@ -242,32 +279,59 @@ class PDFParser:
 
     def _find_statement_pages_pymupdf(self, pdf_path, total_pages):
         """
-        使用 pymupdf 定位报表起始页（图片型PDF回退方案）
+        使用 pymupdf 定位报表起始页（比 pdfplumber 快 ~30 倍，兼作回退方案）
         """
         ranges = {}
         try:
             doc = fitz.open(pdf_path)
             total = min(total_pages, doc.page_count)
             
-            found = {'balance_sheet': None, 'income_statement': None, 'cash_flow': None}
+            starts = {}
 
-            for pn in range(total):
-                text = doc[pn].get_text()
+            for pn in range(1, total + 1):
+                text = doc[pn - 1].get_text() or ''
                 if self._is_notes_heading_page(text):
-                    if any(v is not None for v in found.values()):
+                    if starts:
                         break
                     continue
 
                 for stmt_type in ('balance_sheet', 'income_statement', 'cash_flow'):
-                    if found[stmt_type] is not None:
+                    if stmt_type in starts:
                         continue
                     if self._page_starts_statement(text, stmt_type):
-                        found[stmt_type] = pn + 1
-                        logger.info(f'[pymupdf] 找到{stmt_type}起始页: 第{pn+1}页')
-            
+                        starts[stmt_type] = pn
+                        logger.info(f'[pymupdf] 找到{stmt_type}起始页: 第{pn}页')
+
+                if len(starts) == 3:
+                    break
+
+            # 与 pdfplumber 定位保持一致的备用扫描
+            if 'income_statement' not in starts and starts:
+                ordered = sorted(starts.values())
+                search_start = ordered[0]
+                search_end = min(ordered[-1] + 8, total)
+                for pn in range(search_start, search_end + 1):
+                    text = doc[pn - 1].get_text() or ''
+                    if self._page_starts_statement(text, 'income_statement'):
+                        starts['income_statement'] = pn
+                        logger.info(f'[pymupdf] 找到income_statement起始页: 第{pn}页 (备用)')
+                        break
+
+            if 'balance_sheet' not in starts and 'income_statement' in starts:
+                is_start = starts['income_statement']
+                for pn in range(max(1, is_start - 8), is_start):
+                    text = doc[pn - 1].get_text() or ''
+                    if (
+                        '货币资金' in text
+                        and '流动资产' in text
+                        and '资产负债表' in text
+                        and not self._is_audit_or_toc_page(text)
+                    ):
+                        starts['balance_sheet'] = pn
+                        logger.info(f'[pymupdf] 找到balance_sheet起始页: 第{pn}页 (备用)')
+                        break
+
             doc.close()
-            
-            starts = {k: v for k, v in found.items() if v is not None}
             ranges = self._ranges_from_starts(starts, total)
                 
         except Exception as e:
@@ -431,7 +495,8 @@ class PDFParser:
 
     def _is_main_financial_table(self, table, stmt_type):
         """
-        判断是否为本报表的主表（排除上一张表的尾巴、附注小表）
+        判断是否为本报表的主表（排除上一张表的尾巴、附注小表）。
+        扫描整张表而非前 15 行，避免跨页续表在 15 行之后才出现营业利润/净利润而被误丢。
         """
         # 利润表常在资产负债表同一页以 3～4 行表头表开头，过严会丢掉首页
         if not table or len(table) < 3:
@@ -443,22 +508,41 @@ class PDFParser:
 
         sample = ' '.join(
             ' '.join(self._clean_cell(c) for c in row)
-            for row in table[:15]
+            for row in table
         )
         pos = sum(1 for kw in keywords['positive'] if kw in sample)
         neg = sum(1 for kw in keywords['negative'] if kw in sample)
         if pos < 1 or pos <= neg:
             return False
 
-        has_numbers = False
-        for row in table[:10]:
+        for row in table:
             for cell in row:
                 if cell and re.search(r'[\d,]+\.?\d*', str(cell)):
-                    has_numbers = True
-                    break
-            if has_numbers:
-                break
-        return has_numbers
+                    return True
+        return False
+
+    def _is_statement_restart(self, new_rows, existing_rows, stmt_type):
+        """Detect when a subsequent table restarts the same statement type (parent company)."""
+        if len(existing_rows) < 8:
+            return False
+        anchors = self._STATEMENT_OPEN_ANCHORS.get(stmt_type, ())
+        if not anchors:
+            return False
+        existing_text = ' '.join(str(r[0]) for r in existing_rows[:15] if r)
+        if not any(a in existing_text for a in anchors):
+            return False
+        new_head = ' '.join(str(r[0]) for r in new_rows[:6] if r)
+        return any(a in new_head for a in anchors)
+
+    def _has_statement_ended(self, existing_rows, stmt_type):
+        """True once the consolidated statement has reached its bottom line."""
+        if len(existing_rows) < 12:
+            return False
+        end_anchors = self._STATEMENT_END_ANCHORS.get(stmt_type, ())
+        if not end_anchors:
+            return False
+        tail_text = ' '.join(str(r[0]) for r in existing_rows[-10:] if r)
+        return any(a in tail_text for a in end_anchors)
 
     def _compact_columns(self, rows):
         """Drop columns that are empty in every row (pdfplumber line artifacts)."""
@@ -523,21 +607,46 @@ class PDFParser:
 
         text_idxs = [i for i, kind in enumerate(kinds) if kind == 'text']
         amount_idxs = [i for i, kind in enumerate(kinds) if kind == 'amount']
-        item_idx = text_idxs[0] if text_idxs else 0
-        leftover = [i for i in range(len(kinds)) if i != item_idx]
-        if len(amount_idxs) >= 2:
-            amt_idxs = amount_idxs[:2]
+
+        if len(amount_idxs) > 2:
+            # 当存在稀疏伪数字列时，取数值最密的两列并保持从左到右顺序（本期/上期）
+            def _num_count(col_idx):
+                return sum(
+                    1 for r in rows
+                    if col_idx < len(r) and isinstance(self._parse_number(r[col_idx]), (int, float))
+                )
+            top2 = sorted(amount_idxs, key=_num_count, reverse=True)[:2]
+            amt_idxs = sorted(top2)
+        elif len(amount_idxs) == 2:
+            amt_idxs = amount_idxs
         elif len(amount_idxs) == 1:
-            extra = [i for i in leftover if i not in amount_idxs]
-            amt_idxs = amount_idxs + extra[:1]
+            first_text = text_idxs[0] if text_idxs else 0
+            leftover = [i for i in range(len(kinds)) if i != first_text and i not in amount_idxs]
+            amt_idxs = sorted(amount_idxs + leftover[:1])
         else:
+            first_text = text_idxs[0] if text_idxs else 0
+            leftover = [i for i in range(len(kinds)) if i != first_text]
             amt_idxs = leftover[:2]
         while len(amt_idxs) < 2:
             amt_idxs.append(None)
 
+        first_amt = min((i for i in amt_idxs if i is not None), default=None)
+        # 缩进或跨列竖线会把「项目」拆成多列（如 col0 仅有「每股收益」，col1 才有其余 40 行），
+        # 合并金额列左侧的全部文本列，既保住完整科目又不丢失任一行。
+        item_cols = [
+            i for i in text_idxs
+            if i not in amt_idxs and (first_amt is None or i < first_amt)
+        ]
+        if not item_cols:
+            item_cols = [text_idxs[0]] if text_idxs else [0]
+
         shaped = []
         for row in rows:
-            item = row[item_idx] if item_idx < len(row) else ''
+            parts = [
+                row[i].strip() for i in item_cols
+                if i < len(row) and row[i].strip()
+            ]
+            item = ''.join(parts)
             amounts = [
                 row[i] if i is not None and i < len(row) else ''
                 for i in amt_idxs
@@ -549,15 +658,36 @@ class PDFParser:
 
     def _is_header_row(self, row, columns):
         """
-        判断是否为重复的表头行（跨页表格常见）
+        判断是否为重复的表头行（跨页表格常见）。
+        跨页续表常重复「项目 | 2025年 | 2024年」或「项目 | |」，若不剥离会触发下游
+        iter_first_block 在页中截断合并报表。
         """
+        if not row:
+            return False
+
+        row_clean = [self._clean_cell(c) for c in row]
+        first = re.sub(r'\s+', '', row_clean[0]) if row_clean else ''
+        if first in ('项目', '项目名称', '科目'):
+            rest = [c for c in row_clean[1:] if c]
+            if not rest:
+                return True
+            # 若其余列不含真实金额（仅为年份/表头汉字/附注字样），判定为重复表头
+            has_amount = False
+            for cell in rest:
+                compact = re.sub(r'\s+', '', cell)
+                if re.fullmatch(r'(?:19|20)\d{2}(?:年(?:度|12月31日)?)?', compact):
+                    continue
+                parsed = self._parse_number(cell)
+                if isinstance(parsed, (int, float)):
+                    has_amount = True
+                    break
+            if not has_amount:
+                return True
+
         if not columns:
             return False
-        
-        # 如果行内容和columns高度相似，就是表头
-        row_clean = [self._clean_cell(c) for c in row]
+
         cols_clean = [self._clean_cell(c) for c in columns]
-        
         match_count = sum(1 for rc, cc in zip(row_clean, cols_clean) if rc and cc and rc[:6] == cc[:6])
         return match_count >= min(2, len(columns))
 

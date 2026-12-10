@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import glob
 import os
+import re
 
 import numpy as np
 import pandas as pd
@@ -22,8 +23,13 @@ import pandas as pd
 from financial_analysis import MIN_REVENUE_CNY, to_numeric_safe
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+CSV_NEEQ_V4 = os.path.join(ROOT, "output", "analysis", "_csv_neeq_v4")
 CSV_255 = os.path.join(ROOT, "output", "analysis", "_csv_255")
-CSV_DIR_DEFAULT = CSV_255 if os.path.isdir(CSV_255) else os.path.join(ROOT, "output", "csv")
+CSV_DIR_DEFAULT = (
+    CSV_NEEQ_V4
+    if os.path.isdir(CSV_NEEQ_V4)
+    else (CSV_255 if os.path.isdir(CSV_255) else os.path.join(ROOT, "output", "csv"))
+)
 OUTPUT_DIR_DEFAULT = os.path.join(ROOT, "output", "analysis")
 
 METRICS_NAME = "company_metrics.csv"
@@ -41,6 +47,8 @@ CORE_RATIO_LOW = 0.90
 CORE_RATIO_HIGH = 1.10
 CASH_CONVERSION_LOW = 0.80
 INTEREST_COVER_WEAK = 2.0
+SUBSIDY_SHARE_HIGH = 0.30
+NEEQ_PREFIXES = ("43", "83", "87")
 
 ID_COLS = ["stock_code", "company_name", "year"]
 
@@ -77,7 +85,9 @@ AMOUNT_COLS = [
     "rd_expense",
     "finance_expense",
     "interest_expense",
+    "other_income",
     "non_operating_income",
+    "income_tax",
     "sales_cash",
     "icf",
     "fcf",
@@ -121,6 +131,8 @@ RATIO_COLS = [
     "customer_advances_to_revenue",
     "cash_conversion",
     "interest_coverage",
+    "other_income_to_op",
+    "effective_tax_rate",
 ]
 
 FLAG_COLS = [
@@ -141,10 +153,23 @@ FLAG_COLS = [
     "flag_other_receivables",
     "flag_goodwill",
     "flag_core_profit_off",
+    "flag_subsidy_dependent",
     "flag_cash_conversion_low",
     "flag_interest_cover_weak",
     "n_red_flags",
 ]
+
+
+def market_from_code(stock_code):
+    """Classify listing venue from 6-digit Chinese equity code."""
+    code = str(stock_code or "").strip()
+    if code.startswith(NEEQ_PREFIXES):
+        return "NEEQ"
+    if code.startswith("92"):
+        return "BSE"
+    if code.startswith("30"):
+        return "ChiNext"
+    return "Other"
 
 
 def parse_csv_filename(filename):
@@ -175,6 +200,21 @@ def iter_first_block(frame):
         yield row
 
 
+_TRAILING_NOTE_RE = re.compile(
+    r"(?:(?:附注|注释|注)\s*)?"
+    r"(?:[一二三四五六七八九十]+[、.．]?\s*[（(][一二三四五六七八九十\d]+[）)](?:[、.．]?\s*[\d一二三四五六七八九十]+)*"
+    r"|[一二三四五六七八九十]+[、.．]\s*\d+(?:[、.．]\s*\d+)*"
+    r"|(?:附注|注释|注)\s*\d+)$"
+)
+
+
+def strip_trailing_note(item):
+    """Strip concatenated footnote references such as ``货币资金五（一）`` -> ``货币资金``."""
+    text = str(item).strip()
+    cleaned = _TRAILING_NOTE_RE.sub("", text).strip()
+    return cleaned or text
+
+
 def load_statement(csv_dir, statement_type):
     """Load first-block rows for 利润表 / 资产负债表 / 现金流量表."""
     pattern = os.path.join(csv_dir, f"*{statement_type}*.csv")
@@ -195,7 +235,7 @@ def load_statement(csv_dir, statement_type):
         prior_col = frame.columns[2] if len(frame.columns) >= 3 else None
         order = 0
         for row in iter_first_block(frame):
-            item = str(row[item_col]).strip()
+            item = strip_trailing_note(row[item_col])
             records.append(
                 {
                     "stock_code": stock_code,
@@ -434,6 +474,26 @@ def score_non_operating_income(item):
     if "营业外支出" in text or text.startswith("其中"):
         return 0
     if "营业外收入" in text:
+        return 1
+    return 0
+
+
+def score_other_income(item):
+    text = str(item).strip()
+    if text.startswith("其中") or "综合收益" in text:
+        return 0
+    if text in ("其他收益", "加：其他收益", "加:其他收益") or text.endswith("其他收益"):
+        return 2
+    if "其他收益" in text:
+        return 1
+    return 0
+
+
+def score_income_tax(item):
+    text = str(item).strip()
+    if text.startswith("其中") or "返还" in text or "支付" in text:
+        return 0
+    if "所得税费用" in text:
         return 1
     return 0
 
@@ -741,6 +801,15 @@ def add_ratios_and_flags(wide):
     frame["interest_coverage"] = safe_div(op, interest)
     frame.loc[interest.isna() | (interest <= 0), "interest_coverage"] = np.nan
 
+    other_inc = _numeric(frame.get("other_income"), frame.index)
+    frame["other_income_to_op"] = safe_div(other_inc, op)
+    frame.loc[op.isna() | (op <= 0), "other_income_to_op"] = np.nan
+
+    tax = _numeric(frame.get("income_tax"), frame.index)
+    pretax = np_amt + tax
+    frame["effective_tax_rate"] = safe_div(tax, pretax)
+    frame.loc[pretax.isna() | (pretax <= 0), "effective_tax_rate"] = np.nan
+
     gw_status = pd.Series("missing", index=frame.index, dtype="object")
     gw_status = gw_status.mask(goodwill == 0, "zero")
     gw_status = gw_status.mask(goodwill.notna() & (goodwill != 0), "positive")
@@ -766,6 +835,11 @@ def add_ratios_and_flags(wide):
     frame["flag_core_profit_off"] = _flag(
         core.notna(), (core < CORE_RATIO_LOW) | (core > CORE_RATIO_HIGH)
     )
+    sub_share = pd.to_numeric(frame["other_income_to_op"], errors="coerce")
+    frame["flag_subsidy_dependent"] = _flag(
+        sub_share.notna() & other_inc.notna(),
+        (other_inc > 0) & (sub_share >= SUBSIDY_SHARE_HIGH),
+    )
     conv = pd.to_numeric(frame["cash_conversion"], errors="coerce")
     frame["flag_cash_conversion_low"] = _flag(conv.notna(), conv < CASH_CONVERSION_LOW)
     cover = pd.to_numeric(frame["interest_coverage"], errors="coerce")
@@ -778,6 +852,7 @@ def add_ratios_and_flags(wide):
         "flag_other_receivables",
         "flag_goodwill",
         "flag_core_profit_off",
+        "flag_subsidy_dependent",
         "flag_cash_conversion_low",
         "flag_interest_cover_weak",
     ]
@@ -795,7 +870,7 @@ def add_ratios_and_flags(wide):
     return frame.copy()
 
 
-def build_company_metrics(csv_dir, min_revenue=MIN_REVENUE_CNY):
+def build_company_metrics(csv_dir, min_revenue=MIN_REVENUE_CNY, neeq_only=False):
     """Wide table: amounts, quality flags, valid ratios, YoY, winsorized ratios."""
     income = load_statement(csv_dir, "利润表")
     balance = load_statement(csv_dir, "资产负债表")
@@ -835,7 +910,9 @@ def build_company_metrics(csv_dir, min_revenue=MIN_REVENUE_CNY):
     rd = pick_amount(income, score_rd_expense)
     finance = pick_amount(income, score_finance_expense)
     interest = pick_amount(income, score_interest_expense)
+    other_inc = pick_amount(income, score_other_income)
     non_op_income = pick_amount(income, score_non_operating_income)
+    income_tax = pick_amount(income, score_income_tax)
     sales_cash = pick_amount(cashflow, score_sales_cash)
     icf = pick_amount(cashflow, score_icf)
     fcf = pick_amount(cashflow, score_fcf)
@@ -872,7 +949,9 @@ def build_company_metrics(csv_dir, min_revenue=MIN_REVENUE_CNY):
     wide = _merge_pick(wide, rd, "rd_expense")
     wide = _merge_pick(wide, finance, "finance_expense")
     wide = _merge_pick(wide, interest, "interest_expense")
+    wide = _merge_pick(wide, other_inc, "other_income")
     wide = _merge_pick(wide, non_op_income, "non_operating_income")
+    wide = _merge_pick(wide, income_tax, "income_tax")
     wide = _merge_pick(wide, sales_cash, "sales_cash")
     wide = _merge_pick(wide, icf, "icf")
     wide = _merge_pick(wide, fcf, "fcf")
@@ -887,9 +966,16 @@ def build_company_metrics(csv_dir, min_revenue=MIN_REVENUE_CNY):
     if wide.empty:
         return wide
 
+    wide["market"] = wide["stock_code"].map(market_from_code)
+    if neeq_only:
+        wide = wide[wide["market"] == "NEEQ"].copy()
+        if wide.empty:
+            return wide
+
     wide = add_ratios_and_flags(wide)
 
     front = ID_COLS + [
+        "market",
         "revenue_item",
         "cost_source",
         "equity_source",
@@ -939,10 +1025,13 @@ def coverage_table(metrics):
         "icf",
         "fcf",
         "interest_expense",
+        "other_income",
+        "income_tax",
         "other_receivables",
         "goodwill",
         "cash_conversion",
         "core_profit_ratio",
+        "other_income_to_op",
         "cash_ratio",
         "interest_coverage",
     ]
@@ -985,6 +1074,7 @@ def quality_summary(metrics):
         "flag_other_receivables",
         "flag_goodwill",
         "flag_core_profit_off",
+        "flag_subsidy_dependent",
         "flag_cash_conversion_low",
         "flag_interest_cover_weak",
     ):
@@ -997,7 +1087,7 @@ def default_csv_dir():
     return CSV_DIR_DEFAULT
 
 
-def main(csv_dir=None, output_dir=None, min_revenue=MIN_REVENUE_CNY):
+def main(csv_dir=None, output_dir=None, min_revenue=MIN_REVENUE_CNY, neeq_only=False):
     csv_dir = csv_dir or default_csv_dir()
     output_dir = output_dir or OUTPUT_DIR_DEFAULT
     os.makedirs(output_dir, exist_ok=True)
@@ -1005,10 +1095,10 @@ def main(csv_dir=None, output_dir=None, min_revenue=MIN_REVENUE_CNY):
     print("=" * 60)
     print("Company metrics / 公司级指标库")
     print(f"CSV dir: {csv_dir}")
-    print(f"min revenue: {min_revenue:,.0f} CNY")
+    print(f"min revenue: {min_revenue:,.0f} CNY  |  neeq_only: {neeq_only}")
     print("=" * 60)
 
-    metrics = build_company_metrics(csv_dir, min_revenue=min_revenue)
+    metrics = build_company_metrics(csv_dir, min_revenue=min_revenue, neeq_only=neeq_only)
     if metrics.empty:
         print("No rows after revenue filter.")
         return metrics
@@ -1062,5 +1152,15 @@ if __name__ == "__main__":
         default=MIN_REVENUE_CNY,
         help="Drop firms below this revenue (CNY)",
     )
+    parser.add_argument(
+        "--neeq-only",
+        action="store_true",
+        help="Keep only pure NEEQ stock codes (43/83/87)",
+    )
     args = parser.parse_args()
-    main(csv_dir=args.csv_dir, output_dir=args.output_dir, min_revenue=args.min_revenue)
+    main(
+        csv_dir=args.csv_dir,
+        output_dir=args.output_dir,
+        min_revenue=args.min_revenue,
+        neeq_only=args.neeq_only,
+    )

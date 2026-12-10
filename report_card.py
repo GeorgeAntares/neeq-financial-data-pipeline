@@ -30,6 +30,7 @@ from company_metrics import (
     OTHER_REC_HIGH,
     OUTPUT_DIR_DEFAULT,
     ST_DEBT_HIGH,
+    SUBSIDY_SHARE_HIGH,
     build_company_metrics,
     default_csv_dir,
 )
@@ -48,6 +49,7 @@ FLAG_LABELS = [
     ("flag_other_receivables", "其他应收偏高", f"其他应收/资产≥{OTHER_REC_HIGH:.0%}"),
     ("flag_goodwill", "商誉偏高", f"商誉/资产≥{GOODWILL_HIGH:.0%}"),
     ("flag_core_profit_off", "本业比偏离", f"本业比落在 {CORE_RATIO_LOW:.0%}–{CORE_RATIO_HIGH:.0%} 之外"),
+    ("flag_subsidy_dependent", "补助依赖偏高", f"其他收益/营业利润≥{SUBSIDY_SHARE_HIGH:.0%}"),
     ("flag_cash_conversion_low", "收现率偏低", f"销售商品收现/营收<{CASH_CONVERSION_LOW:.0%}"),
     ("flag_interest_cover_weak", "利息保障偏弱", f"营业利润/利息费用<{INTEREST_COVER_WEAK:.0f}"),
 ]
@@ -138,7 +140,9 @@ def coverage_table(labeled):
         ("other_receivables", "其他应收款", "偿债 / 困住"),
         ("goodwill", "商誉", "偿债 / 困住"),
         ("operating_profit", "营业利润", "怎么赚钱"),
+        ("other_income", "其他收益", "怎么赚钱"),
         ("non_operating_income", "营业外收入", "怎么赚钱"),
+        ("income_tax", "所得税费用", "怎么赚钱"),
         ("selling_expense", "销售费用", "怎么赚钱"),
         ("admin_expense", "管理费用", "怎么赚钱"),
         ("rd_expense", "研发费用", "怎么赚钱"),
@@ -301,6 +305,7 @@ def render_card(row, medians=None):
         f"- 净利率：{_cell(row, 'net_margin', 'pct', medians)}",
         f"- ROE：{_cell(row, 'roe', 'pct', medians)}",
         f"- 本业比（营业利润 / (营业利润+营业外收入)）：{_cell(row, 'core_profit_ratio', 'pct', medians)}",
+        f"- 其他收益 / 营业利润（政府补助占比）：{_cell(row, 'other_income_to_op', 'pct', medians)}",
         f"- 销售+管理费用率：{_cell(row, 'sga_to_revenue', 'pct', medians)}",
         f"- 研发费用率：{_cell(row, 'rd_to_revenue', 'pct', medians)}",
         "",

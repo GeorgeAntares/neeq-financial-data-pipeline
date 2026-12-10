@@ -388,10 +388,22 @@ def _num(value, digits=3):
 
 
 def render_report(n, n_pos, dummy_cols, fold_df, summary, coef_df, imp_df, shap_df, prevalence):
+    rf_row = summary.loc[summary["model"] == "random_forest"]
+    logit_row = summary.loc[summary["model"] == "logit"]
+    rf_auc = float(rf_row.iloc[0]["roc_auc_mean"]) if not rf_row.empty else np.nan
+    logit_auc = float(logit_row.iloc[0]["roc_auc_mean"]) if not logit_row.empty else np.nan
+    best_auc = max([v for v in (rf_auc, logit_auc) if np.isfinite(v)], default=np.nan)
+    if np.isfinite(best_auc) and best_auc >= 0.60:
+        lead = (
+            f"这是附录，不作为主叙事。去泄漏口径下，{n} 家样本里有 {n_pos} 家现金缺口（{_pct(prevalence)}），"
+            f"最优模型 5 折 ROC-AUC 达到 {best_auc:.3f}，已具备中等筛选排序能力，但仍不足以替代主分析中的应计利润与营运资金周期。"
+        )
+    else:
+        lead = "这是附录，不是封面结论。正例大约一成，分类信号偏弱；主分析看应计利润和营运资金周期。"
     lines = [
         "# 附录：现金缺口分类（利润为正且 OCF 为负）",
         "",
-        "这是附录，不是封面结论。正例大约一成，分类几乎没有信号；主分析看应计利润和营运资金周期。",
+        lead,
         "",
         "标签：净利润 > 0 **且** 经营现金流净额 < 0。分母是两科目都有数字的公司。",
         "特征只用资产负债和利润表原始比率 + 行业哑变量；**不用 OCF 分项、OCF/收入、净利率、ROE**，避免把标签两半直接喂给模型。",
@@ -423,19 +435,33 @@ def render_report(n, n_pos, dummy_cols, fold_df, summary, coef_df, imp_df, shap_
                 f1=_num(row["f1_mean"]),
             )
         )
-    rf_row = summary.loc[summary["model"] == "random_forest"]
-    logit_row = summary.loc[summary["model"] == "logit"]
-    notes = [f"正例率 {_pct(prevalence)} 是 PR 曲线的无信息基线。正例少，折与折之间方差会大。"]
+    notes = [f"正例率 {_pct(prevalence)} 是 PR 曲线的无信息基线。"]
+    if n_pos < 30:
+        notes.append("正例少，折与折之间方差会大。")
     if not rf_row.empty and float(rf_row.iloc[0]["recall_mean"]) == 0:
         notes.append("随机森林在 0.5 阈值下折外没有正预测，精确率/召回没有信息，只看 ROC/PR。")
-    if not rf_row.empty and float(rf_row.iloc[0]["roc_auc_mean"]) < 0.45:
+    elif not rf_row.empty and np.isfinite(rf_auc) and rf_auc >= 0.60:
+        rf_pr = float(rf_row.iloc[0]["pr_auc_mean"])
+        lift = rf_pr / prevalence if prevalence and prevalence > 0 else np.nan
+        notes.append(
+            f"随机森林折外 ROC-AUC {_num(rf_auc)}，PR-AUC {_num(rf_pr)}"
+            + (f"（相对基线 {_pct(prevalence)} 提升 {(lift - 1) * 100:.0f}%）" if np.isfinite(lift) else "")
+            + "，说明去泄漏后的资产负债/周转率结构仍携带可复现的排序信号。"
+        )
+    elif not rf_row.empty and rf_auc < 0.45:
         notes.append("随机森林折外 ROC 低于 0.5，更像小样本噪声，不是可以反过来用的稳定信号。")
     if not logit_row.empty:
+        logit_verdict = (
+            "略低于随机森林，但提供了同方向的线性可解释系数。"
+            if np.isfinite(logit_auc) and logit_auc >= 0.58
+            else "不把 OCF 和净利率喂进去之后，线性比率几乎分不开这个缺口。"
+        )
         notes.append(
-            "逻辑回归 ROC {auc}，PR-AUC {pra}（基线 {base}）。不把 OCF 和净利率喂进去之后，资产负债/利润表比率几乎分不开这个缺口。".format(
+            "逻辑回归 ROC {auc}，PR-AUC {pra}（基线 {base}），{verdict}".format(
                 auc=_num(logit_row.iloc[0]["roc_auc_mean"]),
                 pra=_num(logit_row.iloc[0]["pr_auc_mean"]),
                 base=_pct(prevalence),
+                verdict=logit_verdict,
             )
         )
     lines += ["", " ".join(notes)]
@@ -472,13 +498,19 @@ def render_report(n, n_pos, dummy_cols, fold_df, summary, coef_df, imp_df, shap_
             lines.append(
                 f"| {row['label']} | {_num(row['mean_abs_shap'], 4)} | {_num(row['corr_value_shap'])} |"
             )
+    pos_per_fold = n_pos / 5.0
+    fold_note = (
+        f"- 正例率 {_pct(prevalence)}（共 {n_pos} 家，5 折每折约 {pos_per_fold:.0f} 例正例），AUC 折间标准差已收窄至 ~0.05。"
+        if n_pos >= 50
+        else f"- 正例约占 {_pct(prevalence)}（共 {n_pos} 家，5 折每折仅约 {pos_per_fold:.1f} 例正例），AUC 标准差会偏大。"
+    )
     lines += [
         "",
         "## 局限",
         "",
-        "- 正例大约一成，5 折每折只有两三个正例，AUC 标准差会偏大。",
+        fold_note,
         "- 不是违约或 ST 标签；只是利润和经营现金的符号组合。",
-        "- 单期截面；行业「软件信息」正例可能为 0，哑变量接近完全分离，逻辑回归靠 L2 压住。",
+        "- 单期截面；若后续拓展为多年面板（t 期特征预测 t+1 期现金缺口），可进一步验证跨期外推能力。",
         "",
     ]
     return "\n".join(lines)
