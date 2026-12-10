@@ -885,7 +885,7 @@ def plot_firm_board(row, labeled, medians, flag_labels, path):
         12,
         figure=fig,
         height_ratios=[1.05, 2.55, 2.2, 1.2],
-        hspace=0.55,
+        hspace=0.68,
         wspace=0.55,
         left=0.055,
         right=0.97,
@@ -914,19 +914,52 @@ def plot_firm_board(row, labeled, medians, flag_labels, path):
     ax_dupont = fig.add_subplot(gs[2, 0:6])
     draw_dupont(ax_dupont, factors)
     if factors:
-        ax_dupont.set_title(_strip_firm_prefix(dupont_title(row, factors), row), loc="left", fontsize=10, color=INK, pad=8)
-        ax_dupont.text(0.0, 1.16, "1  怎么赚钱", transform=ax_dupont.transAxes, fontsize=7.5, color=MUTED)
+        ax_dupont.set_title(_strip_firm_prefix(dupont_title(row, factors), row), loc="left", fontsize=10, color=INK, pad=9)
+        ax_dupont.annotate(
+            "1  怎么赚钱",
+            xy=(0.0, 1.0),
+            xycoords="axes fraction",
+            xytext=(0, 26),
+            textcoords="offset points",
+            fontsize=7.5,
+            color=MUTED,
+            ha="left",
+            va="bottom",
+            annotation_clip=False,
+        )
 
     ax_wc = fig.add_subplot(gs[2, 6:12])
     draw_dupont(ax_wc, wc_items, empty_message="营运天数缺科目", kicker="4  营运与现金")
     if wc_items:
-        ax_wc.set_title(_strip_firm_prefix(wc_compare_title(row, wc_items), row), loc="left", fontsize=10, color=INK, pad=8)
-        ax_wc.text(0.0, 1.16, "4  营运与现金", transform=ax_wc.transAxes, fontsize=7.5, color=MUTED)
+        ax_wc.set_title(_strip_firm_prefix(wc_compare_title(row, wc_items), row), loc="left", fontsize=10, color=INK, pad=9)
+        ax_wc.annotate(
+            "4  营运与现金",
+            xy=(0.0, 1.0),
+            xycoords="axes fraction",
+            xytext=(0, 26),
+            textcoords="offset points",
+            fontsize=7.5,
+            color=MUTED,
+            ha="left",
+            va="bottom",
+            annotation_clip=False,
+        )
 
     ax_flags = fig.add_subplot(gs[3, :])
     draw_flag_chips(ax_flags, flags)
-    ax_flags.text(0.0, 1.18, "3  会不会被困住", transform=ax_flags.transAxes, fontsize=7.5, color=MUTED)
-    ax_flags.set_title(_strip_firm_prefix(flag_title(flags, row), row), loc="left", fontsize=10, color=INK, pad=8)
+    ax_flags.annotate(
+        "3  会不会被困住",
+        xy=(0.0, 1.0),
+        xycoords="axes fraction",
+        xytext=(0, 26),
+        textcoords="offset points",
+        fontsize=7.5,
+        color=MUTED,
+        ha="left",
+        va="bottom",
+        annotation_clip=False,
+    )
+    ax_flags.set_title(_strip_firm_prefix(flag_title(flags, row), row), loc="left", fontsize=10, color=INK, pad=9)
     return save_fig(fig, path, dpi=170)
 
 

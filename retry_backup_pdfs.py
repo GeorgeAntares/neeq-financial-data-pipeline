@@ -10,6 +10,7 @@ import sys
 import shutil
 import logging
 import argparse
+from datetime import datetime
 from config import OUTPUT_DIR, STOP_FILE
 from pdf_parser import PDFParser
 from data_exporter import DataExporter
@@ -18,7 +19,10 @@ logger = logging.getLogger(__name__)
 
 
 def setup_logging():
-    log_file = os.path.join(OUTPUT_DIR['log'], 'retry_backup_20260729.log')
+    log_file = os.path.join(
+        OUTPUT_DIR['log'],
+        f'retry_backup_{datetime.now().strftime("%Y%m%d")}.log',
+    )
     logging.basicConfig(
         level=logging.INFO,
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',

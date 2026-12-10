@@ -6,6 +6,7 @@ import pandas as pd
 
 from cash_gap_model import (
     FEATURE_COLS,
+    QuantileWinsorizer,
     assert_features_safe,
     make_labeled_frame,
     model_feature_columns,
@@ -34,9 +35,10 @@ class CashGapPrepTest(unittest.TestCase):
         self.assertNotIn("ocf", joined)
         for leak in ("net_margin", "roe", "net_profit"):
             self.assertNotIn(leak, cols)
-        self.assertIn("gross_margin_w", cols)
-        self.assertIn("ar_to_revenue_w", cols)
+        self.assertIn("gross_margin", cols)
+        self.assertIn("ar_to_revenue", cols)
         self.assertIn("ind_制造", cols)
+        self.assertFalse(any(c.endswith("_w") for c in cols))
 
     def test_forbidden_features_raise(self):
         with self.assertRaises(ValueError):
@@ -57,6 +59,16 @@ class CashGapPrepTest(unittest.TestCase):
         text = Path(__file__).resolve().parents[1].joinpath("cash_gap_model.py").read_text(encoding="utf-8")
         self.assertIn("def main(", text)
         self.assertIn('if __name__ == "__main__":', text)
+
+    def test_quantile_winsorizer_fits_on_train_only(self):
+        train = np.array([[float(i)] for i in range(1, 21)])
+        test = np.array([[-500.0], [10.0], [999.0], [np.nan]])
+        win = QuantileWinsorizer(lower=0.05, upper=0.95, min_obs=10).fit(train)
+        out = win.transform(test)
+        self.assertAlmostEqual(out[0, 0], float(np.quantile(train, 0.05)))
+        self.assertAlmostEqual(out[1, 0], 10.0)
+        self.assertAlmostEqual(out[2, 0], float(np.quantile(train, 0.95)))
+        self.assertTrue(np.isnan(out[3, 0]))
 
 
 class CashGapCvTest(unittest.TestCase):

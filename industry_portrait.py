@@ -964,7 +964,9 @@ def _draw_wc_cycle(ax, frame):
     ax.set_xticks(x, industries)
     ax.axhline(0, color=RULE, linewidth=0.8)
     restyle(ax)
-    ax.legend(loc="lower right", fontsize=8)
+    ymin, ymax = ax.get_ylim()
+    ax.set_ylim(ymin, ymax * 1.18 if ymax > 0 else ymax + 10)
+    ax.legend(loc="upper left", ncol=4, fontsize=7.5, columnspacing=1.0, handletextpad=0.4)
     ax.set_ylabel("天", fontsize=8)
 
 
@@ -1000,7 +1002,9 @@ def _draw_cash_gap(ax, frame):
     ax.set_xticks(x, industries)
     ax.set_ylabel("占比 (%)", fontsize=8)
     restyle(ax)
-    ax.legend(loc="upper right", fontsize=8)
+    ymin, ymax = ax.get_ylim()
+    ax.set_ylim(ymin, ymax * 1.18 if ymax > 0 else ymax + 5)
+    ax.legend(loc="upper left", ncol=2, fontsize=7.5, columnspacing=1.0, handletextpad=0.4)
 
 
 def plot_cash_gap(summary, output_dir):
@@ -1032,10 +1036,13 @@ def plot_sensitivity(sensitivity, output_dir):
     industries = [g for g in GROUP_ORDER if g in set(sensitivity["industry"])]
     treatments = list(TREATMENTS)
     colors = [FIRM, PEER, UP, FLAG]
-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.1))
+    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.4))
+    fig.subplots_adjust(top=0.80, wspace=0.26)
     specs = [("dso", "DSO（天）", False), ("accruals_to_revenue", "应计/收入（%）", True)]
     x = np.arange(len(industries))
     width = 0.18
+    handles = None
+    labels = None
     for ax, (field, ylabel, as_pct) in zip(axes, specs):
         matrix = sensitivity_bar_values(sensitivity, industries, field, treatments, as_pct=as_pct)
         for i, treatment in enumerate(treatments):
@@ -1044,8 +1051,11 @@ def plot_sensitivity(sensitivity, output_dir):
         ax.set_ylabel(ylabel, fontsize=8)
         ax.axhline(0, color=RULE, linewidth=0.8)
         restyle(ax)
-        ax.legend(fontsize=7, loc="upper right")
-    fig.suptitle(_sensitivity_title(sensitivity), fontsize=12, color=INK, x=0.06, ha="left")
+        if handles is None:
+            handles, labels = ax.get_legend_handles_labels()
+    fig.suptitle(_sensitivity_title(sensitivity), fontsize=12, color=INK, x=0.06, y=0.96, ha="left")
+    if handles:
+        fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.055, 0.90), ncol=4, fontsize=8, frameon=False)
     path = os.path.join(output_dir, SENSITIVITY_CHART)
     _save_fig(path, fig)
     return path
@@ -1086,7 +1096,9 @@ def _draw_margins(ax, frame):
     ax.set_ylabel("%", fontsize=8)
     ax.axhline(0, color=RULE, linewidth=0.8)
     restyle(ax)
-    ax.legend(fontsize=7.5, loc="lower right")
+    ymin, ymax = ax.get_ylim()
+    ax.set_ylim(ymin, ymax * 1.18 if ymax > 0 else ymax + 5)
+    ax.legend(fontsize=7.5, loc="upper left", ncol=3, columnspacing=1.0, handletextpad=0.4)
 
 
 def plot_industry_margins(labeled, output_dir):
@@ -1143,7 +1155,7 @@ def plot_industry_board(labeled, summary, output_dir):
     ax = fig.add_subplot(gs[1, 2])
     data = [_boxplot_series(labeled, g, "dso") for g in GROUP_ORDER]
     _style_boxplot(ax, data, "天")
-    set_panel(ax, title=boxplot_conclusion(labeled, "dso"), kicker="4  营运与现金")
+    set_panel(ax, title=boxplot_conclusion(labeled, "dso"), kicker="4  营运与现金", title_size=9.2)
 
     path = os.path.join(output_dir, BOARD_CHART)
     return _save_fig(path, fig)

@@ -18,6 +18,7 @@ of company financial health, compared against the Random Forest baseline.
     Early stopping: patience=20
 """
 
+import copy
 import os
 import warnings
 
@@ -144,6 +145,7 @@ def main():
     num_epochs = 200
     patience = 20
     best_loss = float('inf')
+    best_model_state = copy.deepcopy(model.state_dict())
     patience_counter = 0
     train_losses = []
     val_losses = []
@@ -171,7 +173,7 @@ def main():
         if val_loss < best_loss:
             best_loss = val_loss
             patience_counter = 0
-            best_model_state = model.state_dict()
+            best_model_state = copy.deepcopy(model.state_dict())
         else:
             patience_counter += 1
 

@@ -84,21 +84,23 @@ def hide_axes(ax):
     ax.set_facecolor(BG)
 
 
-def set_panel(ax, title=None, kicker=None, ylabel=None):
+def set_panel(ax, title=None, kicker=None, ylabel=None, title_size=10):
     restyle(ax)
     if kicker:
-        ax.text(
-            0.0,
-            1.14,
+        ax.annotate(
             kicker,
-            transform=ax.transAxes,
+            xy=(0.0, 1.0),
+            xycoords="axes fraction",
+            xytext=(0, 26),
+            textcoords="offset points",
             fontsize=7.5,
             color=MUTED,
             ha="left",
             va="bottom",
+            annotation_clip=False,
         )
     if title:
-        ax.set_title(title, loc="left", fontsize=10, color=INK, pad=10, fontweight="regular")
+        ax.set_title(title, loc="left", fontsize=title_size, color=INK, pad=9, fontweight="regular")
     if ylabel:
         ax.set_ylabel(ylabel, fontsize=8)
 
@@ -106,9 +108,20 @@ def set_panel(ax, title=None, kicker=None, ylabel=None):
 def draw_empty(ax, message="缺科目", kicker=None, title=None):
     hide_axes(ax)
     if kicker:
-        ax.text(0.0, 1.14, kicker, transform=ax.transAxes, fontsize=7.5, color=MUTED, ha="left")
+        ax.annotate(
+            kicker,
+            xy=(0.0, 1.0),
+            xycoords="axes fraction",
+            xytext=(0, 26),
+            textcoords="offset points",
+            fontsize=7.5,
+            color=MUTED,
+            ha="left",
+            va="bottom",
+            annotation_clip=False,
+        )
     if title:
-        ax.text(0.0, 1.02, title, transform=ax.transAxes, fontsize=10, color=INK, ha="left")
+        ax.set_title(title, loc="left", fontsize=10, color=INK, pad=9, fontweight="regular")
     ax.text(0.5, 0.48, message, ha="center", va="center", color=MUTED, fontsize=10, transform=ax.transAxes)
 
 

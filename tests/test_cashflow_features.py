@@ -61,6 +61,16 @@ class DlSplitScaleTest(unittest.TestCase):
         full_mean = scaler.mean_
         self.assertFalse(np.allclose(full_mean, X.mean(axis=0)))
 
+    def test_dl_early_stopping_deepcopies_state_dict(self):
+        root = Path(__file__).resolve().parents[1]
+        text = (root / 'dl_financial_health.py').read_text(encoding='utf-8')
+        self.assertIn('copy.deepcopy(model.state_dict())', text)
+
+    def test_ml_cv_does_not_leak_holdout_scaler(self):
+        root = Path(__file__).resolve().parents[1]
+        text = (root / 'ml_financial_health.py').read_text(encoding='utf-8')
+        self.assertNotIn('X_all_scaled = scaler.transform(X)', text)
+
 
 if __name__ == '__main__':
     unittest.main()
