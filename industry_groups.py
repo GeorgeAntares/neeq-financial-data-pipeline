@@ -136,7 +136,11 @@ def _code_from_pdf_name(filename):
 
 
 def scan_pdf_folders(pdf_root):
-    """Return stock_code -> folder name, keeping the highest-rank folder."""
+    """Return stock_code -> folder name, keeping the highest-rank folder.
+
+    Also reads an optional ``sector_map.csv`` (columns ``stock_code,folder``)
+    inside ``pdf_root`` so lightweight demos do not require local PDFs.
+    """
     root = Path(pdf_root)
     mapping = {}
     if not root.is_dir():
@@ -146,6 +150,17 @@ def scan_pdf_folders(pdf_root):
         current = mapping.get(code)
         if current is None or folder_rank(folder) > folder_rank(current):
             mapping[code] = folder
+
+    map_csv = root / "sector_map.csv"
+    if map_csv.is_file():
+        import csv
+
+        with map_csv.open("r", encoding="utf-8-sig", newline="") as handle:
+            for row in csv.DictReader(handle):
+                code = normalize_code(row.get("stock_code", ""))
+                folder = str(row.get("folder") or "").strip()
+                if code:
+                    consider(code, folder)
 
     for pdf in root.glob("*.pdf"):
         code = _code_from_pdf_name(pdf.name)
