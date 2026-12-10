@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
-  <img src="https://img.shields.io/badge/Version-0.3.1-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.4.0-blue?logo=git&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.9+-blue?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
 </p>
@@ -24,9 +24,9 @@
 Financial statements from China's NEEQ (SME over-the-counter equity market) are published as messy, inconsistently formatted PDFs—making them a realistic testbed for both **data engineering** and **empirical financial analysis**:
 
 - **Crash-recoverable ingestion**: Date-range API search (eliminates page-drift), SQLite WAL state machine, `%PDF-` header validation, and atomic `.part` writes.
-- **Three-tier statement extraction**: `pdfplumber` (text-layer lines) → `PyMuPDF` (fallback layout) → `RapidOCR` (scanned pages), with footnote-column stripping and cover/MD&A rejection.
-- **Accounting-first 4-layer data hygiene**: Explicitly distinguishes **parser truncation**, **absent rows vs. literal zero**, **COGS-only gross margin**, **non-positive equity ROE freezing**, and **balance-sheet articulation checks** (`157/158 ≤ 1%`).
-- **Statistical honesty & leakage prevention**: Complete-case reporting with exact `n`, sensitivity checks that expose outlier-driven reversals, and leak-free in-fold CV preprocessing (`QuantileWinsorizer` + `SimpleImputer` inside `Pipeline`).
+- **High-recall three-tier statement extraction**: `PyMuPDF`-accelerated page locator + `pdfplumber` (full-table continuation matching, split-column merging, repeated-header & footnote stripping, parent-statement cutoff) + `RapidOCR` fallback — achieving **99.3% net-profit** and **98.7% OCF** coverage across **865 pure-NEEQ FY2025 filings** (0 exceptions across 927 parsed PDFs).
+- **Automated CSRC sector classification**: `sector_extractor.py` parses official CSRC 19-category codes directly from annual-report overview pages (**98.4% classified**, cutting unclassified firms from 25.1% to 1.6%).
+- **Accounting-first 4-layer data hygiene & statistical inference**: COGS-only gross margin (`97.6%`), non-positive equity ROE freezing, balance-sheet articulation (`644/645 = 99.8%`), CAS *Other Income* subsidy screening (`25.0%` of profitable firms), pure-NumPy **Mann-Whitney U tests + Bootstrap 95% CIs**, and leak-free in-fold CV preprocessing (`QuantileWinsorizer` + `SimpleImputer`).
 
 ---
 
@@ -45,25 +45,33 @@ flowchart LR
 
 ---
 
-## Visual Highlights (FY2025 Cross-Section, `n = 195`)
+## Visual Highlights (FY2025 Pure-NEEQ Cross-Section, `n = 865`)
 
-> Full methodology, tables, and caveats: [**`ANALYSIS_REPORT.en.md`**](ANALYSIS_REPORT.en.md)
+> Full methodology, hypothesis tests, tables, and caveats: [**`ANALYSIS_REPORT.en.md`**](ANALYSIS_REPORT.en.md)
+
+| v0.4.0 Corpus Milestone | Result |
+|---|---|
+| **Pure-NEEQ FY2025 Sample** | **865** firms (from 927 parsed PDFs; 0 ChiNext/BSE contamination; **98.4%** official CSRC sectors) |
+| **Statement Coverage** | Net Profit **99.3%** (`859/865`) · OCF **98.7%** (`854/865`) · BS Articulation **99.8%** (`644/645`) |
+| **Key Hypothesis Tests** *(Software vs. Mfg)* | Gross Margin **+6.8 pp** (`p<0.001`) · Net Margin **−4.6 pp** (`p<0.001`) · ROE **−4.5 pp** (`p=0.007`) · DIO **−46d** (`p<0.001`) · DSO `+6d` (`p=0.087`, n.s.) |
+| **Subsidy Screen (`其他收益`)** | **131 / 525 (25.0%)** of profitable NEEQ firms rely on *Other Income* for ≥30% of operating profit |
+| **Leak-Free Cash-Gap RF** *(in-fold CV)* | 5-fold ROC-AUC **`0.638 ± 0.046`**, PR-AUC **`0.226 ± 0.026`** (+66% lift over `0.136` base rate, `n=848`) |
 
 ### 1. Industry Financial Portrait (Profitability, Earnings Quality & Working Capital)
 ![NEEQ Industry Financial Portrait](docs/assets/industry_board_en.png)
 
-### 2. Robustness Audit: Software DSO Reverses After Dropping 3 IQR Outliers
-Headline Software DSO (`179d`, `n=24`) appears 2.5 months longer than Manufacturing (`105d`, `n=80`), **but dropping 3 full-sample IQR outliers flips the order to `97d` vs. `102d`**—while accrual medians stay completely invariant (`−3.7%` / `−4.3%`).
+### 2. Robustness Audit: Software DSO Converges to Manufacturing After IQR Trim
+Expanding from the small v0.3 subset (`n=24`) to **865 pure-NEEQ firms** (`Software n=117` vs. `Mfg n=429`) validated our earlier outlier warning: Software's DSO gap narrows to a non-significant `+6d` (`104d` vs. `97d`, `p=0.087`) and converges to **`95d` vs. `94d`** (`p=0.471`) after IQR trimming.
 
 ![Sensitivity Check](docs/assets/industry_sensitivity_en.png)
 
 ### 3. Industry DuPont Decomposition (`ROE = Net Margin × Asset Turnover × Leverage`)
-Manufacturing's ROE advantage (`4.4%` vs. `0.5%`, `n=99` complete positive-equity cases) is driven by **net margin**, even though Software & IT operates at higher leverage (`2.47x` vs. `2.05x`).
+Across **`n = 616`** complete positive-equity firms (`360` Mfg, `93` Software, `163` Other), Manufacturing's ROE lead (`5.4%` vs. `0.9%`, `p=0.007`) is driven overwhelmingly by **net margin** (`Spearman = 0.906`).
 
 ![Industry DuPont Decomposition](docs/assets/dupont_factors_en.png)
 
 ### 4. Automated One-Page Firm Tearsheet (`839944 Shenzhou Jinggong`)
-Every company gets a publication-style tearsheet combining KPI cards, an income-statement waterfall bridge, three-way cash flows, DuPont & working-capital peer comparisons, and a 6-rule red-flag screen.
+Every company gets a publication-style tearsheet combining KPI cards, an income-statement waterfall bridge (with explicit **Income Tax**), three-way cash flows, DuPont & working-capital peer comparisons, and a **7-rule** red-flag screen including **Subsidy Dependent (`其他收益 / 营业利润 ≥ 30%`)**.
 
 ![Firm Tearsheet](docs/assets/firm_tearsheet_en.png)
 
@@ -144,24 +152,26 @@ Stale `downloading` rows from interrupted runs are automatically reset to `pendi
 
 ### Three-Tier PDF Table Parser (`pdf_parser.py`)
 ```
-pdfplumber (text-layer lines) → PyMuPDF (fallback text layout) → RapidOCR (page images)
+PyMuPDF fast locator → pdfplumber (full-table & split-column merger) → PyMuPDF fallback → RapidOCR
 ```
-The locator requires `合并资产负债表` + `货币资金`, handles title-only income/cash-flow start pages, stops at the notes cover (`YYYY年度财务报表附注`), strips footnote-reference columns (`注释31`, `五、32`), and **discards failed parses** rather than exporting corrupted rows. On a 36-PDF stratified validation sample after the locator fix: **100%** extracted ≥1 usable statement, **92%** extracted all three, and **97%** extracted the income statement.
+The locator requires `合并资产负债表` + `货币资金`, handles title-only income/cash-flow start pages, stops at the notes cover (`YYYY年度财务报表附注`) and parent-company statement restarts, strips footnote-reference columns (`注释31`, `五（一）`, `六、（3）`), merges split item-name columns, and **discards failed parses** rather than exporting corrupted rows. Across all **927 pure-NEEQ annual reports** (without OCR installed): **98.7%** extracted Income Statement & Net Profit (`915/927`), **98.7%** extracted OCF (`915/927`), **93.6%** extracted Balance Sheet (`868/927`), and **91.6%** extracted all three complete statements (`849/927`) with **0 exceptions**.
 
 ### Analytics & Modeling Pipeline
 
 ```bash
-python company_metrics.py --csv-dir output/analysis/_csv_255
+python sector_extractor.py                                                # Extract CSRC sectors from PDFs (98.4% hit rate)
+python reexport_csvs.py --neeq-only --workers 6 --csv-dir output/analysis/_csv_neeq_v4
+python company_metrics.py --csv-dir output/analysis/_csv_neeq_v4 --neeq-only
 python preprocess.py              # Field exam, missingness mechanisms, IQR, before/after chart
-python industry_portrait.py       # Working-capital cycle, accruals, sensitivity checks
-python dupont_pca.py              # Industry DuPont decomposition + NumPy SVD PCA
-python cash_gap_model.py          # Leak-free in-fold CV appendix (profit>0 & OCF<0)
-python report_card.py             # Four-section firm cards + tearsheet charts
+python industry_portrait.py       # Working-capital & accruals portraits + Mann-Whitney U / Bootstrap CIs
+python dupont_pca.py              # Industry DuPont decomposition (n=616) + NumPy SVD PCA (n=515)
+python cash_gap_model.py          # Leak-free in-fold CV cash-gap classifier (n=848, RF ROC-AUC 0.638)
+python report_card.py             # Four-section firm cards + 7 red-flag screen + tearsheets
 python showcase_charts.py         # English publication figures under docs/assets/
 python chart_catalog.py           # Organize figures by analytical question
 ```
 
-> **Note on Modeling Rigor**: On the 109-firm labeled subset (12 positives, 11.0%), predicting `Net Profit > 0 & OCF < 0` from non-leaky balance-sheet and income-statement ratios with in-fold `QuantileWinsorizer` + `SimpleImputer` produces no reliable signal (L2 Logit 5-fold ROC-AUC `0.49 ± 0.15`, RF `0.34 ± 0.12`). Earlier scripts (`ml_financial_health.py`, `ml_evaluation.py`, `shap_analysis.py`, `dl_financial_health.py`) remain archived as cash-flow control experiments (`n=542`, 5-fold ROC-AUC ≈ `0.62`), not credit ratings.
+> **Note on Modeling Rigor**: On the expanded **848-firm** pure-NEEQ labeled set (`115` positives, `13.6%`), predicting `Net Profit > 0 & OCF < 0` from non-leaky balance-sheet and income-statement ratios with **in-fold** `QuantileWinsorizer` + `SimpleImputer` achieves **Random Forest 5-fold ROC-AUC `0.638 ± 0.046`** and **PR-AUC `0.226 ± 0.026`** (+66% lift over `0.136` baseline; L2 Logit ROC-AUC `0.592 ± 0.050`). Earlier scripts (`ml_financial_health.py`, `ml_evaluation.py`, `shap_analysis.py`, `dl_financial_health.py`) remain archived as cash-flow control experiments, not credit ratings.
 
 ---
 
@@ -171,7 +181,7 @@ python chart_catalog.py           # Organize figures by analytical question
 python -m unittest discover -s tests -v
 ```
 
-The test suite covers **100+ unit tests** across 17 modules (crawler normalization, SQLite WAL state recovery, PDF table parsing, accounting metrics & quality flags, missingness/IQR preprocessing, industry grouping, DuPont/SVD PCA, leak-free in-fold winsorization, report-card rendering, and bundled `sample_data/` end-to-end checks). GitHub Actions runs the full suite on Python 3.11 (including `matplotlib` and `scikit-learn`, excluding heavy `torch`).
+The test suite covers **110 unit tests** across 18 modules (crawler normalization, SQLite WAL state recovery, PDF continuation/split-column parsing, CSRC PDF sector extraction, pure-NumPy Mann-Whitney U & Bootstrap CIs, accounting metrics & subsidy flags, missingness/IQR preprocessing, DuPont/SVD PCA, leak-free in-fold winsorization, report-card rendering, and bundled `sample_data/` end-to-end checks). GitHub Actions runs the full suite on Python 3.11 (including `matplotlib` and `scikit-learn`, excluding heavy `torch`).
 
 ---
 
@@ -189,7 +199,9 @@ neeq-financial-data-pipeline/
 ├── company_metrics.py           # First-block wide table + statement-quality flags
 ├── preprocess.py                # Field audit, missingness log, IQR & scaling
 ├── industry_groups.py           # CSRC sector mapping (PDF folders or sector_map.csv)
-├── industry_portrait.py         # Working-capital & accruals portraits + robustness
+├── sector_extractor.py          # Automated CSRC 19-sector extractor from annual-report PDFs
+├── stat_tests.py                # Pure-NumPy Mann-Whitney U & Bootstrap 95% CI tests
+├── industry_portrait.py         # Working-capital & accruals portraits + robustness + tests
 ├── dupont_pca.py                # Industry DuPont decomposition + NumPy SVD PCA
 ├── cash_gap_model.py            # Leak-free in-fold CV cash-gap baseline (appendix)
 ├── report_card.py               # Firm-level four-section report cards & red flags
@@ -217,9 +229,8 @@ neeq-financial-data-pipeline/
 - **Sources**: [NEEQ Official Disclosure](https://www.neeq.com.cn/m/disclosure/announcement.html) · [CNINFO](https://www.cninfo.com.cn/)
 - **Limitations**:
   - Single-year FY2025 cross-section (YoY from in-statement prior columns, not a multi-year panel); no external default labels.
-  - 70 of 195 first-block income statements truncate before bottom-line Net Profit; scanned pages require optional `rapidocr_onnxruntime` (~1–2 s/page).
-  - Full local disk archive (1,145 PDFs) includes 255 re-exported sets with 11 ChiNext (`300xxx`) and 3 BSE (`920xxx`) filings mixed in; `sample_data/` is strictly pure-NEEQ (`43`/`83`/`87`).
-  - See [`ROADMAP.md`](ROADMAP.md) for planned expansion axes.
+  - A small share of bank/microfinance filings and scanned PDFs (`~6%` balance sheets, `~1.3%` income/cash-flow) require optional `rapidocr_onnxruntime` (~1–2 s/page) or are cleanly discarded.
+  - See [`ROADMAP.md`](ROADMAP.md) for remaining axes (deep-dive questions & presentation).
 
 ## License
 

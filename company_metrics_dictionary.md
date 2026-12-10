@@ -40,6 +40,7 @@
 | `stock_code` | 证券代码 | 文件名 `{code}_{name}_{year}_合并*.csv` |
 | `company_name` | 公司简称 | 文件名 |
 | `year` | 报告年度 | 文件名 |
+| `market` | 市场板块 | 按代码前缀标注：`NEEQ`（43/83/87）、`BSE`（92）、`ChiNext`（30）、`Other` |
 | `revenue_item` | 实际命中的营收科目 | 利润表 |
 | `cost_source` | `营业成本` 或 `营业总成本` | 利润表 |
 | `equity_source` | `total` 或 `parent` | 资产负债表 |
@@ -81,7 +82,9 @@
 | `operating_profit` | 营业利润 | 「三、营业利润（亏损以…）」 |
 | `selling_expense` / `admin_expense` / `rd_expense` / `finance_expense` | 销售 / 管理 / 研发 / 财务费用 | 对应科目；「其中」行不算 |
 | `interest_expense` | 利息费用 | 优先「其中：利息费用」 |
+| `other_income` | 其他收益（含政府补助） | 利润表「加：其他收益」（不含其他综合收益） |
 | `non_operating_income` | 营业外收入 | 「营业外收入」 |
+| `income_tax` | 所得税费用 | 利润表「减：所得税费用」 |
 | `sales_cash` | 销售商品收现 | 「销售商品、提供劳务收到的现金」 |
 | `avg_assets` | 平均资产 | 期初、期末都有则取平均，否则用期末 |
 | `avg_equity` | 平均权益 | 同上 |
@@ -104,9 +107,10 @@
 | `flag_other_receivables` | 其他应收/资产 ≥ 10% |
 | `flag_goodwill` | 商誉/资产 ≥ 10%（仅商誉有数时评价） |
 | `flag_core_profit_off` | 本业比落在 90%–110% 之外 |
+| `flag_subsidy_dependent` | 补助依赖偏高：营业利润 > 0 且 其他收益 / 营业利润 ≥ 30%（识别新会计准则下靠「其他收益」拉正营业利润的公司） |
 | `flag_cash_conversion_low` | 收现率 < 80% |
 | `flag_interest_cover_weak` | 利息保障倍数 < 2 |
-| `n_red_flags` | 上面六项为真的个数（缺科目不计入） |
+| `n_red_flags` | 上面七项为真的个数（缺科目不计入） |
 
 ## 比率、天数与同比（原始列）
 
@@ -148,6 +152,8 @@
 | `customer_advances_to_revenue` | `customer_advances / revenue` | |
 | `cash_conversion` | `sales_cash / revenue` | 收现率 |
 | `interest_coverage` | `operating_profit / interest_expense` | 利息费用 ≤ 0 或缺失则为缺 |
+| `other_income_to_op` | `other_income / operating_profit` | 营业利润 ≤ 0 或缺失则为缺 |
+| `effective_tax_rate` | `income_tax / (net_profit + income_tax)` | 税前利润 ≤ 0 或缺失则为缺 |
 
 `*_w` 是对应列在有效营收样本上的 1% / 99% 分位截尾。核对单家公司请看无 `_w` 的原始列。行业画像和杜邦的**主口径**用带质量标记的原始列（天数再加 730 天帽）；IQR 剔除和 `*_w` 只出现在稳健表里，不替换主中位数。每个问题各自完整个案，不把 195 家硬删成一张表。
 

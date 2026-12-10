@@ -5,6 +5,28 @@ All notable changes follow Semantic Versioning and Keep a Changelog.
 
 ## [Unreleased]
 
+## [v0.4.0] - 2026-12-10
+
+轴 1 深度升级（修利润表截断 + 扩至全量纯新三板样本 + 自动证监会行业识别 + 非参数统计检验 + 政府补助审计）：有效样本从 195 家混杂样本扩容 4.4 倍至 **865 家纯新三板公司**，净利润覆盖率从 **64.1% → 99.3%**，OCF 从 **79.0% → 98.7%**，官方证监会行业覆盖率从 **74.9% → 98.4%**，无泄漏现金缺口模型 RF 5 折 ROC-AUC 从 `0.336` 跃升至 **`0.638 ± 0.046`**。  
+Axis 1 data & rigor release: fixed continuation-table truncation and scaled to the full 927-filing pure-NEEQ corpus (**865** effective firms, **99.3%** net profit, **98.7%** OCF, **98.4%** CSRC sectors, **616** DuPont complete cases, Mann-Whitney U + Bootstrap CIs, and leak-free RF ROC-AUC **`0.638 ± 0.046`**).
+
+### Fixed / 修复
+
+- `pdf_parser.py`：修复导致 35.9% 利润表截断的四大根因——(1) `_is_main_financial_table` 改为扫描整张表而非仅前 15 行，补齐跨页续表关键词；(2) `_normalize_table_shape` 合并金额列左侧拆分文本列并取最密两列金额，避免稀疏左列抹掉整页行；(3) `_is_header_row` 剥离带年份的跨页重复 `项目` 表头；(4) 新增 `_is_statement_restart` / `_has_statement_ended` 在母公司表前止步；同时切换 `PyMuPDF` 优先定位起始页大幅提速 / Fixed all four root causes of statement truncation (full-table keyword scan, split-column text merging, repeated year-header removal, parent-statement stop) and accelerated locator with PyMuPDF-first scan
+- `company_metrics.py` & `pdf_parser.py`：剥离粘在科目名末尾的附注编号（如 `五（一）`、`六、（3）`），资产负债表关键科目覆盖率恢复至 ~86% / Strip trailing footnote references (`五（一）`, `六、（3）`) from statement item names
+
+### Added / 新增
+
+- `sector_extractor.py`：从年报 PDF 正文自动提取官方证监会 19 大类行业（`A`–`S`），969 家中识别 940 家（97.0%），纯新三板 865 家行业覆盖率达 **98.4%** / Automated CSRC 19-category industry extraction from annual-report PDF overview text (98.4% classified on the 865-firm corpus)
+- `reexport_csvs.py`：新增 `--workers` 多进程并行重导出、`--neeq-only` 纯新三板去重筛选、`--csv-dir` 与 `--fresh` 参数，927 份纯新三板 PDF 全量 0 异常导出（849 家三表齐全 = 91.6%） / Parallel multiprocessing re-export (`--workers`, `--neeq-only`, `--csv-dir`, `--fresh`)
+- `stat_tests.py` & `industry_portrait.py`：新增纯 NumPy 双侧 Mann-Whitney U 检验（含秩和纠偏与效应量 `r`）和 2,000 次 Bootstrap 95% 置信区间，输出 `industry_hypothesis_tests.csv` / Pure-NumPy Mann-Whitney U tests and 2,000-resample Bootstrap 95% CIs integrated into `industry_portrait.py`
+- `company_metrics.py` & `report_card.py` & `report_charts.py`：补抽 `other_income`（其他收益，95.7%）与 `income_tax`（所得税费用，91.6%），新增板块字段 `market`、`--neeq-only` 筛选、利润瀑布显式税项以及第 7 项红旗「补助依赖偏高」（`其他收益/营业利润 ≥ 30%`，525 家盈利公司触发 131 家 = 25.0%） / Added `other_income`, `income_tax`, `market` venue tag, `--neeq-only` scope flag, explicit tax step in P&L waterfalls, and `flag_subsidy_dependent` red flag
+- `tests/test_axis1_upgrades.py`：新增 8 项单元测试（总计 **110 项单测全部通过**） / 8 new unit tests covering parser continuation fixes, CSRC sector parsing, Mann-Whitney/Bootstrap tests, and subsidy/venue filtering (110 total passing)
+
+### Changed / 变更
+
+- 刷新 `sample_data/csv/` 与 `sample_data/sector_map.csv` 为 v0.4.0 清洁解析结果（12 家纯新三板 100% 明确行业）；同步更新 `ANALYSIS_REPORT.en.md`、`ANALYSIS_REPORT.md`、`README.md`、`README.zh-CN.md` 及 `docs/assets/*_en.png` / Refreshed bundled `sample_data/`, reports, READMEs, and English showcase figures to the 865-firm pure-NEEQ v0.4.0 dataset
+
 ## [v0.3.1] - 2026-12-10
 
 面向对外展示与可复现性的高优先级打磨：修复 ML/DL 交叉验证泄漏、图表遮挡与 CI 缺依赖问题，补齐英文分析报告、四张出版级英文展示图与 12 家纯新三板离线一键 Demo。  
