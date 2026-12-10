@@ -22,14 +22,14 @@ RF_DEPTH = 5
 
 FEATURE_SPEC = [
     ("log_revenue", "log营收"),
-    ("gross_margin_w", "毛利率"),
-    ("asset_turnover_w", "总资产周转"),
-    ("current_ratio_w", "流动比率"),
-    ("debt_ratio_w", "资产负债率"),
-    ("equity_multiplier_w", "权益乘数"),
-    ("ar_to_revenue_w", "应收/收入"),
-    ("inventory_to_revenue_w", "存货/收入"),
-    ("revenue_yoy_w", "收入同比"),
+    ("gross_margin", "毛利率"),
+    ("asset_turnover", "总资产周转"),
+    ("current_ratio", "流动比率"),
+    ("debt_ratio", "资产负债率"),
+    ("equity_multiplier", "权益乘数"),
+    ("ar_to_revenue", "应收/收入"),
+    ("inventory_to_revenue", "存货/收入"),
+    ("revenue_yoy", "收入同比"),
 ]
 FEATURE_COLS = [row[0] for row in FEATURE_SPEC]
 FEATURE_LABELS = {row[0]: row[1] for row in FEATURE_SPEC}
@@ -139,6 +139,58 @@ def _metrics_row(y_true, y_proba, model, fold):
     return out
 
 
+class QuantileWinsorizer:
+    """Clip numeric features to training-fold quantiles (zero CV leakage)."""
+
+    def __init__(self, lower=0.01, upper=0.99, min_obs=10):
+        self.lower = lower
+        self.upper = upper
+        self.min_obs = min_obs
+        self.low_bounds_ = None
+        self.high_bounds_ = None
+
+    def get_params(self, deep=True):
+        return {"lower": self.lower, "upper": self.upper, "min_obs": self.min_obs}
+
+    def set_params(self, **params):
+        for key, value in params.items():
+            setattr(self, key, value)
+        return self
+
+    def fit(self, X, y=None):
+        arr = np.asarray(X, dtype=float)
+        if arr.ndim == 1:
+            arr = arr.reshape(-1, 1)
+        n_cols = arr.shape[1]
+        lows = np.full(n_cols, -np.inf, dtype=float)
+        highs = np.full(n_cols, np.inf, dtype=float)
+        for j in range(n_cols):
+            col = arr[:, j]
+            finite = col[np.isfinite(col)]
+            if len(finite) >= self.min_obs:
+                lows[j] = float(np.quantile(finite, self.lower))
+                highs[j] = float(np.quantile(finite, self.upper))
+        self.low_bounds_ = lows
+        self.high_bounds_ = highs
+        return self
+
+    def transform(self, X):
+        arr = np.asarray(X, dtype=float).copy()
+        if arr.ndim == 1:
+            arr = arr.reshape(-1, 1)
+        if self.low_bounds_ is None or self.high_bounds_ is None:
+            raise RuntimeError("QuantileWinsorizer must be fitted before transform")
+        for j in range(arr.shape[1]):
+            col = arr[:, j]
+            mask = np.isfinite(col)
+            if mask.any():
+                arr[mask, j] = np.clip(col[mask], self.low_bounds_[j], self.high_bounds_[j])
+        return arr
+
+    def fit_transform(self, X, y=None):
+        return self.fit(X, y).transform(X)
+
+
 def _rf():
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.impute import SimpleImputer
@@ -146,6 +198,7 @@ def _rf():
 
     return Pipeline(
         [
+            ("winsor", QuantileWinsorizer(lower=0.01, upper=0.99)),
             ("impute", SimpleImputer(strategy="median")),
             (
                 "model",
@@ -168,6 +221,7 @@ def _logit():
 
     return Pipeline(
         [
+            ("winsor", QuantileWinsorizer(lower=0.01, upper=0.99)),
             ("impute", SimpleImputer(strategy="median")),
             ("scale", StandardScaler()),
             (
@@ -252,7 +306,8 @@ def maybe_shap(rf_pipe, X, feature_names, output_dir):
         import shap
     except ImportError:
         return None
-    X_imp = rf_pipe.named_steps["impute"].transform(X)
+    X_win = rf_pipe.named_steps["winsor"].transform(X)
+    X_imp = rf_pipe.named_steps["impute"].transform(X_win)
     explainer = shap.TreeExplainer(rf_pipe.named_steps["model"])
     shap_pos = shap_positive_class(explainer, X_imp)
     mean_abs = np.abs(shap_pos).mean(axis=0)
@@ -272,65 +327,51 @@ def maybe_shap(rf_pipe, X, feature_names, output_dir):
         )
     table = pd.DataFrame(direction).sort_values("mean_abs_shap", ascending=False)
 
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    from chart_theme import FIRM, restyle, save_fig, set_panel, use_mpl
 
-    matplotlib.rcParams["font.sans-serif"] = ["SimHei", "Microsoft YaHei", "DejaVu Sans"]
-    matplotlib.rcParams["axes.unicode_minus"] = False
+    _, plt = use_mpl()
     fig, ax = plt.subplots(figsize=(8, 5))
     order = np.argsort(mean_abs)
     ax.barh(
         [FEATURE_LABELS.get(feature_names[i], feature_names[i]) for i in order],
         mean_abs[order],
-        color="#4c78a8",
+        color=FIRM,
+        linewidth=0,
     )
-    ax.set_xlabel("平均 |SHAP|")
-    ax.set_title("随机森林：谁在推高「利润为正且 OCF 为负」", fontweight="bold")
-    fig.tight_layout()
+    ax.set_xlabel("平均 |SHAP|", fontsize=8)
+    restyle(ax)
+    set_panel(ax, title="随机森林：特征对「利润为正且 OCF 为负」的平均 |SHAP|", kicker="附录  模型解释")
     path = os.path.join(output_dir, SHAP_CHART)
-    if os.path.exists(path):
-        os.remove(path)
-    fig.savefig(path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
+    save_fig(fig, path, dpi=150)
     table.attrs["chart"] = path
     return table
 
 
 def plot_roc_pr(y, oof, output_dir):
     from sklearn.metrics import precision_recall_curve, roc_curve
+    from chart_theme import MUTED, restyle, save_fig, set_panel, use_mpl
 
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    matplotlib.rcParams["font.sans-serif"] = ["SimHei", "Microsoft YaHei", "DejaVu Sans"]
-    matplotlib.rcParams["axes.unicode_minus"] = False
-
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
+    _, plt = use_mpl()
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6))
     for name, proba, color in oof:
         mask = np.isfinite(proba)
         fpr, tpr, _ = roc_curve(y[mask], proba[mask])
         prec, rec, _ = precision_recall_curve(y[mask], proba[mask])
-        axes[0].plot(fpr, tpr, color=color, label=name)
-        axes[1].plot(rec, prec, color=color, label=name)
-    axes[0].plot([0, 1], [0, 1], color="#999999", linestyle="--", linewidth=1)
-    axes[0].set_xlabel("FPR")
-    axes[0].set_ylabel("TPR")
-    axes[0].set_title("ROC（折外预测）", fontweight="bold")
-    axes[0].legend(fontsize=8)
+        axes[0].plot(fpr, tpr, color=color, linewidth=1.8, label=name)
+        axes[1].plot(rec, prec, color=color, linewidth=1.8, label=name)
+    axes[0].plot([0, 1], [0, 1], color=MUTED, linestyle="--", linewidth=1)
+    axes[0].set_xlabel("FPR", fontsize=8)
+    axes[0].set_ylabel("TPR", fontsize=8)
+    set_panel(axes[0], title="ROC（折外预测）", kicker="附录  分类评估")
+    axes[0].legend(fontsize=8, loc="lower right")
     prevalence = float(np.mean(y))
-    axes[1].axhline(prevalence, color="#999999", linestyle="--", linewidth=1, label="基线=正例率")
-    axes[1].set_xlabel("Recall")
-    axes[1].set_ylabel("Precision")
-    axes[1].set_title("PR（折外预测）", fontweight="bold")
-    axes[1].legend(fontsize=8)
-    fig.tight_layout()
+    axes[1].axhline(prevalence, color=MUTED, linestyle="--", linewidth=1, label=f"基线={prevalence:.1%}")
+    axes[1].set_xlabel("Recall", fontsize=8)
+    axes[1].set_ylabel("Precision", fontsize=8)
+    set_panel(axes[1], title="PR（折外预测）", kicker="附录  分类评估")
+    axes[1].legend(fontsize=8, loc="upper right")
     path = os.path.join(output_dir, ROC_CHART)
-    if os.path.exists(path):
-        os.remove(path)
-    fig.savefig(path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
+    save_fig(fig, path, dpi=150)
     return path
 
 
@@ -353,8 +394,8 @@ def render_report(n, n_pos, dummy_cols, fold_df, summary, coef_df, imp_df, shap_
         "这是附录，不是封面结论。正例大约一成，分类几乎没有信号；主分析看应计利润和营运资金周期。",
         "",
         "标签：净利润 > 0 **且** 经营现金流净额 < 0。分母是两科目都有数字的公司。",
-        "特征只用资产负债和利润表比率（截尾列）+ 行业哑变量；**不用 OCF 分项、OCF/收入、净利率、ROE**，避免把标签两半直接喂给模型。",
-        "缺值在每一训练折内用中位数填补。随机森林 100 棵、`max_depth=5`、`class_weight=balanced`，与旧现金流模型同配置。",
+        "特征只用资产负债和利润表原始比率 + 行业哑变量；**不用 OCF 分项、OCF/收入、净利率、ROE**，避免把标签两半直接喂给模型。",
+        "1%/99% 分位缩尾与缺值中位数填补均在**每一训练折内部** fit，避免全样本统计量泄漏。随机森林 100 棵、`max_depth=5`、`class_weight=balanced`，与旧现金流模型同配置。",
         "对照：L2 逻辑回归（标准化后）。评价是分层 5 折的折外 ROC / PR。",
         "",
         f"- 样本：{n} 家，正例 {n_pos}（{_pct(prevalence)}）",
@@ -488,7 +529,9 @@ def main(metrics_path=None, pdf_dir=None, output_dir=None, report_path=None):
     fold_df.to_csv(os.path.join(output_dir, CV_NAME), index=False, encoding="utf-8-sig")
     coef_df.to_csv(os.path.join(output_dir, COEF_NAME), index=False, encoding="utf-8-sig")
     imp_df.to_csv(os.path.join(output_dir, IMP_NAME), index=False, encoding="utf-8-sig")
-    plot_roc_pr(y, [("random_forest", rf_oof, "#4c78a8"), ("logit", logit_oof, "#f58518")], output_dir)
+    from chart_theme import FIRM, FLAG
+
+    plot_roc_pr(y, [("random_forest", rf_oof, FIRM), ("logit", logit_oof, FLAG)], output_dir)
 
     report = render_report(len(y), n_pos, dummy_cols, fold_df, summary, coef_df, imp_df, shap_df, prevalence)
     md_path = os.path.join(output_dir, REPORT_NAME)

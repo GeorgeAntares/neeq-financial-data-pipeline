@@ -33,7 +33,7 @@ import os
 import re
 import warnings
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.model_selection import train_test_split, cross_val_predict
+from sklearn.model_selection import StratifiedKFold, train_test_split, cross_val_predict
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import classification_report, confusion_matrix, accuracy_score
 
@@ -169,22 +169,17 @@ def main():
     # 用交叉验证获取"样本外"预测：clf 已见过全部训练数据，
     # 若直接对全量数据 predict，输出的会是训练集上的拟合值（乐观偏差），
     # 不能反映模型的真实判别能力。cross_val_predict 保证每行的预测都
-    # 来自没见过该行的模型。
-    X_all_scaled = scaler.transform(X)
-    cv_pred = cross_val_predict(
-        RandomForestClassifier(n_estimators=100, random_state=42, max_depth=5),
-        X_all_scaled,
-        y,
-        cv=5,
-        method='predict',
-    )
+    # 来自没见过该行的模型；且随机森林对单调尺度不敏感，直接用原始特征 X，
+    # 避免复用留出集 scaler 造成跨折统计量泄漏。
+    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
     cv_proba = cross_val_predict(
         RandomForestClassifier(n_estimators=100, random_state=42, max_depth=5),
-        X_all_scaled,
+        X,
         y,
-        cv=5,
+        cv=skf,
         method='predict_proba',
     )[:, 1]
+    cv_pred = (cv_proba >= 0.5).astype(int)
 
     df['predicted_healthy'] = cv_pred
     df['prediction_proba'] = cv_proba

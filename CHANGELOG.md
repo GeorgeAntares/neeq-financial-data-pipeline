@@ -5,6 +5,28 @@ All notable changes follow Semantic Versioning and Keep a Changelog.
 
 ## [Unreleased]
 
+## [v0.3.1] - 2026-12-10
+
+面向对外展示与可复现性的高优先级打磨：修复 ML/DL 交叉验证泄漏、图表遮挡与 CI 缺依赖问题，补齐英文分析报告、四张出版级英文展示图与 12 家纯新三板离线一键 Demo。  
+Portfolio polish & rigor release: fix ML/DL CV leakage, chart overlaps, and skipped CI tests; add English analysis report, publication-grade English showcase figures, and a 12-firm pure-NEEQ zero-crawl demo.
+
+### Added / 新增
+
+- 英文完整分析报告 [`ANALYSIS_REPORT.en.md`](ANALYSIS_REPORT.en.md)，覆盖四层预处理、缺失机制、稳健性反转、行业杜邦、单家红旗审计与无泄漏建模附录 / Full English analytical report (`ANALYSIS_REPORT.en.md`)
+- 英文展示图生成脚本 `showcase_charts.py` 及入库图表 `docs/assets/`（`industry_board_en.png`、`industry_sensitivity_en.png`、`dupont_factors_en.png`、`firm_tearsheet_en.png`），直接嵌入 `README.md` 与 `README.zh-CN.md` / English showcase figure generator (`showcase_charts.py`) and committed PNGs under `docs/assets/`
+- 零爬虫可复现 Demo：`sample_data/`（12 家纯新三板公司 36 份三大表 CSV + `sector_map.csv`）与一键入口 `run_demo.py`；`industry_groups.scan_pdf_folders` 支持读取可选 `sector_map.csv` / Zero-crawl demo (`sample_data/` + `run_demo.py`) with `sector_map.csv` support in `industry_groups.py`
+- `cash_gap_model.py` 新增 `QuantileWinsorizer`，在训练折内部执行 1%/99% 分位缩尾，并接入 `chart_theme.py` 风格 / In-fold `QuantileWinsorizer` inside sklearn pipelines for `cash_gap_model.py`, plus unified editorial styling on ROC/PR and SHAP plots
+- 新增 7 项回归与 Demo 单元测试（总计 102 项通过） / 7 new regression & demo unit tests (102 total passing)
+
+### Fixed / 修复
+
+- `dl_financial_health.py`：早停保存最优权重改为 `copy.deepcopy(model.state_dict())`，修复浅拷贝引用被后续 epoch 覆盖的 Bug / Deep-copy `model.state_dict()` during PyTorch early stopping so best weights are not mutated in place
+- `ml_financial_health.py`：移除复用留出集 `scaler` 的 `cross_val_predict` 调用，改用统一 5 折 `StratifiedKFold` 对原始特征评估 / Eliminate holdout-scaler leakage in `cross_val_predict`
+- `cash_gap_model.py`：特征改用原始比率并在每一训练折内缩尾，消除全样本 `*_w` 分位数泄漏（5 折逻辑回归 ROC-AUC 更新为 `0.49 ± 0.15`） / Eliminate full-sample winsorization leakage in CV by switching to raw ratios + in-fold `QuantileWinsorizer`
+- `chart_theme.py` / `report_charts.py` / `industry_portrait.py`：改用 `offset points` 定位眉题并调整图例布局，修复一页纸报告卡左下角文字重叠与行业图图例遮挡柱形的问题 / Fix overlapping kicker/title text on firm tearsheets and legend-over-bar collisions on industry boards & sensitivity plots
+- `.github/workflows/test.yml`：补充安装 `matplotlib` 与 `scikit-learn`，使 CI 完整执行所有 102 项单测 / Install `matplotlib` and `scikit-learn` in GitHub Actions CI so modeling and chart tests run instead of skipping
+- `retry_backup_pdfs.py`：日志文件名改为按当日日期动态生成 / Replace hardcoded log date with current date
+
 ## [v0.3.0] - 2026-09-29
 
 竞赛口径预处理与分问题分析收口：质量标记、营运资金 / 应计 / 行业杜邦，公司四段报告卡改为一页纸。后续三条轴写在 `ROADMAP.md`，等抉择。未升 1.0.0：仍是单期 195 家，解析也不是全量可用。  

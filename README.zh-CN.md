@@ -1,13 +1,17 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
-  <img src="https://img.shields.io/badge/Version-0.3.0-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.3.1-blue?logo=git&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.9+-blue?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
 </p>
 
 <h1 align="center">NEEQ 财报数据采集与分析流水线</h1>
 
-<p align="center"><a href="README.md">English</a> | <strong>简体中文</strong></p>
+<p align="center">
+  <a href="README.md">English</a> | <strong>简体中文</strong> ·
+  <a href="ANALYSIS_REPORT.en.md">English Report</a> |
+  <a href="ANALYSIS_REPORT.md"><strong>中文分析报告</strong></a>
+</p>
 
 <p align="center">
 从全国股转系统（可选巨潮资讯网）抓取年报 PDF，解析三大财务报表，导出 CSV，并做公司级财务分析。
@@ -39,6 +43,18 @@ pip install -r requirements.txt
 `requirements.txt` 含可选的 ML/OCR（`torch`、`shap`、`rapidocr_onnxruntime`）。只爬取和解析的话，`requests`、`pdfplumber`、`pymupdf`、`pandas` 即可。
 
 ## 快速开始
+
+### 方式一：零爬虫一键复现 Demo（内置 12 家纯新三板样本）
+
+仓库已内置脱敏/公开的 12 家纯新三板公司三大表（`sample_data/csv/` + `sample_data/sector_map.csv`，共 183 KB），克隆后无需联网爬取即可在约 25 秒内跑通全部指标计算、清洗日志、行业画像、杜邦分解、公司一页纸报告卡及英文展示图：
+
+```bash
+python run_demo.py
+```
+
+产物输出在 `output/demo/`。
+
+### 方式二：实时抓取与解析年报 PDF
 
 ```bash
 # 下载 2025 年新三板年报 PDF（不解析 CSV）
@@ -108,9 +124,17 @@ pdfplumber（文本层）→ PyMuPDF（备用文本）→ RapidOCR（页面截�
 
 定位修好后，36 份分层抽样：**至少一张表 100%**，**三张都可用 92%**，利润表 **97%**。剩下多半是图片型页面（本机未装 OCR）或特殊排版。
 
+## 成果预览（FY2025 截面，195 家）
+
+![行业金融画像（英文展示版）](docs/assets/industry_board_en.png)
+
+![稳健性检验：软件 DSO 在剔除 IQR 离群后反转](docs/assets/industry_sensitivity_en.png)
+
+![公司一页纸报告卡（839944 神州精工）](docs/assets/firm_tearsheet_en.png)
+
 ## 分析与模型
 
-完整报告：[`ANALYSIS_REPORT.md`](ANALYSIS_REPORT.md)。指标公式：[`company_metrics_dictionary.md`](company_metrics_dictionary.md)。后续方向：[`ROADMAP.md`](ROADMAP.md)。
+完整报告：[`ANALYSIS_REPORT.md`](ANALYSIS_REPORT.md)（英文版：[`ANALYSIS_REPORT.en.md`](ANALYSIS_REPORT.en.md)）。指标公式：[`company_metrics_dictionary.md`](company_metrics_dictionary.md)。后续方向：[`ROADMAP.md`](ROADMAP.md)。
 
 新解析器约 255 套 CSV（只取第一张合并表，营收 ≥ 10 万元）。**预处理不是一次筛选**：解析截断、营收门槛、报表质量标记、分位截尾是四层。
 
@@ -119,15 +143,17 @@ pdfplumber（文本层）→ PyMuPDF（备用文本）→ RapidOCR（页面截�
 - 盈余质量：应计/收入中位数 −4.5%（n=109）。利润<0 且 OCF>0 有 21 家，利润>0 且 OCF<0 只有 12 家。IQR 后制造 / 软件应计中位数不动。
 - 行业杜邦（有效 ROE 109 家）：制造 4.4%，软件 0.5%，差在净利率。IQR 后仍是制造更高（5.9% vs 2.6%）。冻掉负权益后 ROE 与净利率 Spearman 0.90。
 - 公司报告卡（怎么赚钱 / 利润真不真 / 会不会被困住 / 当年营运与现金）。首块补抽：货币资金 173/195、销售商品收现 158/195、营业利润 126/195。最常见红旗是利息保障偏弱（54/107）和制造收现率偏低（21/90）；存贷双高、其他应收、商誉很少触发。每家一张一页纸（`*_card.png`）：KPI、利润瀑布、现金流三分类、杜邦对照、DSO/DIO/CCC、红旗。行业对应 `industry_board.png`。`chart_catalog.py` 按四问把图拷到 `output/analysis/charts/`；CSRC 门类把「其他」拆成待分类 / 未归档 / 小品类，三组中位数不变。
-- 附录：12 例现金缺口分类几乎没有信号（logit ROC 0.53）；旧「OCF>0 且现金净增加>0」仍是对照。
+- 附录：12 例现金缺口分类（训练折内 `QuantileWinsorizer` + 中位数填补，杜绝分位数泄漏）几乎没有信号（logit 5 折 ROC 0.49）；旧「OCF>0 且现金净增加>0」仍是对照。
 
 ```bash
+python run_demo.py                # 零爬虫一键跑通 sample_data/ 12 家纯新三板样本
 python company_metrics.py --csv-dir output/analysis/_csv_255
 python preprocess.py              # 字段体检、缺失机制、IQR、处理前后图
 python industry_portrait.py
 python dupont_pca.py
 python cash_gap_model.py          # 需要 scikit-learn；shap 可选
 python report_card.py             # 公司四段报告卡 + 截面图
+python showcase_charts.py         # 生成 docs/assets/ 英文展示图
 python chart_catalog.py           # 按四问归类现有图（默认：行业图 + 4 家例卡）
 python financial_analysis.py --csv-dir output/analysis/_csv_255
 python ml_financial_health.py     # 对照：OCF>0 且现金净增加>0
@@ -195,7 +221,7 @@ CSV 列为「项目 + 两列金额」（期末/期初或本期/上期）。产�
 python -m unittest discover -s tests
 ```
 
-CI 在 Python 3.11 上跑同一命令（不安 `torch`）。
+CI 在 Python 3.11 上跑同一命令（含 `matplotlib` 与 `scikit-learn`，不安 `torch`）。
 
 ## 数据源
 
