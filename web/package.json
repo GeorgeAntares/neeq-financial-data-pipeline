@@ -1,10 +1,10 @@
 {
   "name": "neeq-financial-workbench",
   "private": true,
-  "version": "0.8.0",
+  "version": "0.8.1",
   "type": "module",
   "scripts": {
-    "copy-wasm": "node -e \"const fs=require('fs');fs.mkdirSync('public/wasm',{recursive:true});for(const f of ['sql-wasm.wasm','sql-wasm-browser.wasm']){if(fs.existsSync('node_modules/sql.js/dist/'+f))fs.copyFileSync('node_modules/sql.js/dist/'+f,'public/wasm/'+f);}\"",
+    "copy-wasm": "node scripts/copy-assets.mjs",
     "dev": "npm run copy-wasm && vite",
     "typecheck": "tsc --noEmit",
     "build": "npm run copy-wasm && tsc --noEmit && vite build",
@@ -13,9 +13,11 @@
   "dependencies": {
     "echarts": "^5.6.0",
     "lucide-react": "^0.475.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "sql.js": "^1.13.0"
+    "sql.js": "^1.13.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.14",

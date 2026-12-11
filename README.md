@@ -1,7 +1,7 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml/badge.svg" alt="pages"></a>
-  <img src="https://img.shields.io/badge/Version-0.8.0-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.8.1-blue?logo=git&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/Applied%20AI-MLP%20%2B%20RAG%20%2B%20IsolationForest-7C3AED" alt="Applied AI">
   <img src="https://img.shields.io/badge/DuckDB-SQL%20%2B%20Parquet-FFF000?logo=duckdb&logoColor=black" alt="DuckDB">
@@ -40,7 +40,7 @@ Financial statements from China's NEEQ (SME over-the-counter equity market) are 
   - **Financial-DNA Cosine Peer Retrieval**: L2-normalized ratio embeddings surfacing Top-5 comparable peers per company and live peer matching for newly uploaded PDFs/Excel/SEC filings.
   - **4-Model Zero-Leakage Tabular AI Benchmark** (5-fold in-fold CV with ROC, PR & 5-bin Calibration curves): regularized **MLP Neural Net `(32,16)`** leads at **ROC-AUC `0.671` / PR-AUC `0.274` (+101% lift) / Brier `0.117`**, followed by Random Forest (`0.638`), HistGBDT (`0.633`), and L2 Logit (`0.593`).
   - **Section-Aware Annual-Report PDF RAG + Numerical Hallucination Guardrail**: Bilingual Okapi BM25 retriever with exact page citations `[P1 · p.XX]`, statutory audit-opinion detection, 5-category narrative risk-signal density, zero-key grounded memo synthesis (works offline on GitHub Pages) + optional BYOK LLMs (OpenAI-compatible/DeepSeek/Qwen, Gemini, local Ollama), audited by a deterministic **Numerical Faithfulness Verifier** checking every number against the fact bank `[F1]`–`[F6]`.
-- **Optional Cross-Standard Universal Analyzer (`api_server.py` + `statement_adapters.py` + Docker)**: Spin up `docker compose up --build` to launch an all-in-one container (`http://localhost:8000` + Swagger `/docs`) supporting **China A-Share / BSE / NEEQ / English PDFs** (auto unit scaling for 元 / 千元 / 万元 / $M + 4-column consolidated detection), **multi-sheet Excel `.xlsx` / `.csv`** uploads (with bilingual downloadable templates), and **live US equity SEC EDGAR 10-K XBRL** lookup (`GET /api/sec/AAPL`, `MSFT`, `NVDA`, `TSLA`).
+- **Zero-Backend In-Browser Universal Analyzer + Optional FastAPI/Docker (`clientParser.ts` + `api_server.py` + `statement_adapters.py`)**: Drag & drop **China A-Share / BSE / NEEQ / English PDFs** (auto unit scaling for 元 / 千元 / 万元 / `$M` + 4-column consolidated detection), **multi-sheet Excel `.xlsx` / `.csv`** files, and download bilingual `.xlsx` templates **directly inside GitHub Pages via `PDF.js` + `SheetJS`** (files never leave your browser!). For live **US SEC EDGAR 10-K XBRL** lookup (`AAPL`, `MSFT`, `NVDA`) or scanned OCR, double-click **`start_workbench.bat`** (Windows) / `./start_workbench.sh` (macOS/Linux) or run `docker compose up --build`.
 
 ---
 
@@ -190,15 +190,18 @@ python warehouse_builder.py       # Build DuckDB + Parquet star schema & export 
 ### Run the Interactive Web Workbench or All-in-One Docker App Locally
 
 ```bash
-# Option A: One-command Docker (serves both React Workbench + FastAPI live PDF upload API on :8000)
+# Option A: Windows 1-click launcher (auto-checks deps, starts FastAPI + UI, opens browser)
+start_workbench.bat      # macOS / Linux: ./start_workbench.sh
+
+# Option B: One-command Docker (serves both React Workbench + FastAPI live PDF upload API on :8000)
 docker compose up --build
 # Open http://localhost:8000 (UI) or http://localhost:8000/docs (OpenAPI Swagger)
 
-# Option B: Local FastAPI backend only (connects seamlessly to live GitHub Pages or Vite dev)
+# Option C: Local FastAPI backend manually
 pip install -r requirements-api.txt
 uvicorn api_server:app --host 127.0.0.1 --port 8000
 
-# Option C: Frontend dev server only
+# Option D: Frontend dev server only
 cd web && npm install && npm run dev
 ```
 
@@ -231,6 +234,7 @@ neeq-financial-data-pipeline/
 ├── main.py                      # CLI orchestrator for NEEQ / CNINFO crawl & parse
 ├── run_demo.py                  # Zero-crawl reproducible 25s demo on sample_data/
 ├── warehouse_builder.py         # DuckDB + Parquet Star-Schema builder & web data exporter
+├── start_workbench.bat / .sh    # 1-click local FastAPI + Workbench launcher (Win / macOS / Linux)
 ├── Dockerfile                   # Multi-stage build (Node 22 UI + lean Python 3.11 FastAPI)
 ├── docker-compose.yml           # One-command containerized workbench + live PDF upload API
 ├── sql/                         # 5 production DuckDB SQL models (Star Schema, benchmarks, QA)

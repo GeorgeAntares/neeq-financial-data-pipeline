@@ -5,6 +5,17 @@ All notable changes follow Semantic Versioning and Keep a Changelog.
 
 ## [Unreleased]
 
+## [v0.8.1] - 2026-12-11
+
+浏览器本地免后端万能解析 + 一键双击本地启动器：彻底消除静态 GitHub Pages 上“上传按钮置灰不可用”的痛点，现在无需启动任何 Python 服务即可直接在浏览器里拖入解析 **PDF / Excel (`.xlsx`) / CSV** 财报并下载中英文模板；同时提供 Windows/macOS/Linux 一键启动脚本随时拉起完整 FastAPI 引擎。  
+Zero-backend in-browser universal parser (`PDF.js` + `SheetJS`) & one-click local launchers: Tab 6 uploads and bilingual Excel template downloads now work 100% locally inside GitHub Pages without a server, with automatic upgrade to local FastAPI when launched via `start_workbench.bat` / `start_workbench.sh`.
+
+### Added / 新增
+
+- `web/src/utils/clientParser.ts` & `web/scripts/copy-assets.mjs`：新增纯浏览器端万能财报解析引擎——基于 **Mozilla `pdfjs-dist`（内置中文 CID 字体 CMap 映射表）** 实现视觉坐标行重组、跨页续表拼接、页眉前半段残留隔离、折行中文科目拼接、单位/币种自动缩放、CAS/IFRS/US GAAP 双语科目匹配、7 项红旗与实时 Top-5 余弦可比同行匹配；基于 **SheetJS (`xlsx`)** 支持多 Sheet Excel、GB18030/UTF-8 CSV 与纯前端 `.xlsx` 模板生成 / Zero-backend in-browser PDF (with bundled Chinese CMaps), multi-sheet Excel & CSV parser, bilingual `.xlsx` template generator, and live Top-5 cosine peer matcher
+- `web/src/components/PdfUploadTab.tsx`：上传按钮、拖放区与中英文模板下载永久可用；未检测到后端时显示 `In-Browser Engine Ready · PDF.js + SheetJS (Zero Backend)`，检测到本地后端时无缝升级至 FastAPI 完整引擎，并在解析结果页展示 Top-5 AI 财务基因可比同行 / Always-on drag-and-drop & upload UX with automatic browser/FastAPI routing and comparable peer cards
+- `start_workbench.bat` & `start_workbench.sh`：新增 Windows 双击 / macOS & Linux 一键启动脚本，自动定位项目目录、检测并补装依赖、启动本地 FastAPI 并在就绪后自动弹出默认浏览器 / Cross-platform one-click local workbench launchers
+
 ## [v0.8.0] - 2026-12-11
 
 应用 AI 与可溯源金融智能套件升级（**Applied AI & Grounded RAG Suite**）：全面引入无监督财务异常检测、财务基因向量可比同行检索、四模型去泄漏表格 AI 基准与概率校准、年报全文分节 BM25 RAG 与审计风险挖掘，以及自带**确定性数值防幻觉核验器**的零 Key / BYOK 金融 AI Copilot。  

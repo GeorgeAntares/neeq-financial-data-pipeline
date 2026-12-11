@@ -1,7 +1,7 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml/badge.svg" alt="pages"></a>
-  <img src="https://img.shields.io/badge/Version-0.8.0-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.8.1-blue?logo=git&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/Applied%20AI-MLP%20%2B%20RAG%20%2B%20IsolationForest-7C3AED" alt="Applied AI">
   <img src="https://img.shields.io/badge/DuckDB-SQL%20%2B%20Parquet-FFF000?logo=duckdb&logoColor=black" alt="DuckDB">
@@ -39,7 +39,7 @@
   - **财务基因向量可比公司检索**：L2 归一化财务比率嵌入 + 余弦相似度 Top-5 相似公司一键跳转，并支持新上传财报实时匹配可比同行。
   - **四模型严格去泄漏 AI 基准与概率校准**：统一 5 折折内 CV 对比正则化 **MLP 神经网络 `(32,16)`**（ROC-AUC **`0.671`**、PR-AUC **`0.274`** [+101% 提升]、Brier **`0.117`** 全面领跑）、随机森林（`0.638`）、HistGBDT（`0.633`）与 L2 逻辑回归（`0.593`），配套四模型 ROC / PR / 5 分箱校准曲线。
   - **年报全文分节 RAG 与防数值幻觉核验器**：双语 Okapi BM25 跨页检索（精确标注 `[P1 · p.XX]`）、审计意见与 5 类风险披露密度挖掘、零 Key 确定性研报引擎（GitHub Pages 离线开箱可用）+ 可选 BYOK 实时大模型（OpenAI 兼容 / DeepSeek / 通义千问 / Gemini / 本地 Ollama），每次输出强制经由**数值忠实度核验器**逐一核对审计事实库 `[F1]`–`[F6]`。
-- **跨会计准则万能财报解析引擎（`api_server.py` + `statement_adapters.py` + Docker）**：一条 `docker compose up --build` 命令在 `http://localhost:8000` 启动完整容器，支持 **A 股/北交所/新三板/英文 PDF**（自动换算元/千元/万元/百万美元 + 合并/母公司四列表自动选列）、**任意多 Sheet Excel (`.xlsx`) / CSV 三大表上传**（内置中英文标准模板下载），以及 **美股 SEC EDGAR 官方 10-K XBRL 直查**（输入 `AAPL` / `MSFT` / `NVDA` 等即时生成同套瀑布图、杜邦分解与风险评估）
+- **跨会计准则万能财报解析引擎（浏览器本地免后端 `PDF.js + SheetJS` + 可选一键启动本地 Python 后端）**：打开 GitHub Pages 即可**免后端直接拖入**任意 **A 股/北交所/新三板/英文 PDF**（自动换算元/千元/万元/百万美元 + 合并四列表识别）、**多 Sheet Excel (`.xlsx`) / CSV 三大表**并离线下载中英文标准模板（纯浏览器本地计算，文件不离机）；如需 **美股 SEC EDGAR 10-K XBRL 实时直查** 或扫描件 OCR，Windows 直接双击根目录 **`start_workbench.bat`**（macOS/Linux 运行 `./start_workbench.sh`）或执行 `docker compose up --build` 即可自动打开本地完整版
 
 默认数据源是 **NEEQ**。巨潮请加 `--source cninfo`。
 
@@ -193,6 +193,7 @@ neeq-financial-data-pipeline/
 ├── main.py                      # 采集与解析 CLI 入口
 ├── run_demo.py                  # 12 家纯新三板零爬虫一键 Demo
 ├── warehouse_builder.py         # DuckDB + Parquet 星型数仓构建与前端数据导出
+├── start_workbench.bat / .sh    # 一键双击启动本地 Python 引擎并自动打开浏览器
 ├── Dockerfile / docker-compose.yml  # 一键容器部署（前端 + 实时 PDF 解析 API）
 ├── sql/                         # 5 份生产级 DuckDB SQL 模型与数据质量断言
 ├── web/                         # TypeScript + React + ECharts + SQLite WASM 在线工作台

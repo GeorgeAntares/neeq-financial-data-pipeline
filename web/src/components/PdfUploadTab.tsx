@@ -17,8 +17,12 @@ import {
   Globe,
   FileSpreadsheet,
 } from 'lucide-react';
-import type { FirmRecord, Lang, WorkbenchBundle } from '../types';
+import type { FirmRecord, Lang, SimilarPeer, WorkbenchBundle } from '../types';
 import { EChart } from './EChart';
+import {
+  downloadClientExcelTemplate,
+  parseFileInBrowser,
+} from '../utils/clientParser';
 import {
   computeLogitRisk,
   currencySymbol,
@@ -72,6 +76,7 @@ interface AnalyzeResponse {
     standard?: string;
     unitLabel?: string;
     unitMultiplier?: number;
+    engineMode?: 'browser' | 'fastapi' | 'offline-preview';
   };
   firm: FirmRecord;
   statements: Record<'balance_sheet' | 'income_statement' | 'cash_flow', StatementPreview>;
@@ -91,6 +96,7 @@ interface AnalyzeResponse {
       contribution: number;
     }[];
   } | null;
+  similarPeers?: SimilarPeer[];
   warnings: string[];
 }
 
@@ -160,38 +166,65 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
   const handleUploadFile = async (file: File) => {
     setErrorMsg(null);
     const low = file.name.toLowerCase();
-    if (!low.endsWith('.pdf') && !low.endsWith('.xlsx') && !low.endsWith('.xlsm') && !low.endsWith('.csv')) {
-      setErrorMsg(en ? 'Supported formats: .pdf, .xlsx, .csv.' : '仅支持 .pdf、.xlsx、.csv 格式的财报文件。');
+    if (!low.endsWith('.pdf') && !low.endsWith('.xlsx') && !low.endsWith('.xlsm') && !low.endsWith('.xls') && !low.endsWith('.csv')) {
+      setErrorMsg(en ? 'Supported formats: .pdf, .xlsx, .xls, .csv.' : '仅支持 .pdf、.xlsx、.xls、.csv 格式的财报文件。');
       return;
     }
     setBusy(true);
     setBusyMsg(
-      low.endsWith('.pdf')
-        ? en ? 'Parsing PDF statements & unit scale (2–7s)...' : '正在解析 PDF 三大表与单位换算（约 2–7 秒）...'
-        : en ? 'Normalizing Excel / CSV statements...' : '正在解析标准化 Excel / CSV 三大表...'
+      health
+        ? low.endsWith('.pdf')
+          ? en ? 'Parsing PDF via Python FastAPI engine (2–7s)...' : '正在通过本地 Python 引擎解析 PDF 三大表（约 2–7 秒）...'
+          : en ? 'Normalizing Excel / CSV via Python FastAPI...' : '正在通过本地 Python 引擎解析 Excel / CSV...'
+        : low.endsWith('.pdf')
+          ? en ? 'Parsing PDF locally in browser (PDF.js · zero upload)...' : '正在浏览器本地解析 PDF 三大表（PDF.js · 免后端）...'
+          : en ? 'Parsing Excel / CSV locally in browser (SheetJS)...' : '正在浏览器本地解析 Excel / CSV 三大表（SheetJS）...'
     );
     try {
-      const form = new FormData();
-      form.append('file', file);
-      const cleaned = apiBase.replace(/\/+$/, '');
-      const res = await fetch(`${cleaned}/api/analyze-file`, {
-        method: 'POST',
-        body: form,
-      });
-      if (!res.ok) {
-        let detail = `HTTP ${res.status}`;
-        try {
-          const errJson = await res.json();
-          if (errJson.detail) detail = String(errJson.detail);
-        } catch {
-          // ignore
+      if (health) {
+        const form = new FormData();
+        form.append('file', file);
+        const cleaned = apiBase.replace(/\/+$/, '');
+        const res = await fetch(`${cleaned}/api/analyze-file`, {
+          method: 'POST',
+          body: form,
+        });
+        if (!res.ok) {
+          let detail = `HTTP ${res.status}`;
+          try {
+            const errJson = await res.json();
+            if (errJson.detail) detail = String(errJson.detail);
+          } catch {
+            // ignore
+          }
+          throw new Error(detail);
         }
-        throw new Error(detail);
+        const json: AnalyzeResponse = await res.json();
+        json.meta.engineMode = 'fastapi';
+        setResult(json);
+        setStmtTab('income_statement');
+      } else {
+        const parsed = await parseFileInBrowser(file, data);
+        setResult(parsed);
+        setStmtTab(parsed.statements.income_statement.nRows > 0 ? 'income_statement' : parsed.statements.balance_sheet.nRows > 0 ? 'balance_sheet' : 'cash_flow');
       }
-      const json: AnalyzeResponse = await res.json();
-      setResult(json);
-      setStmtTab('income_statement');
     } catch (err) {
+      // If FastAPI failed due to connection drop, fall back cleanly to in-browser engine
+      if (health) {
+        try {
+          const parsed = await parseFileInBrowser(file, data);
+          parsed.warnings.unshift(
+            en
+              ? 'FastAPI server became unreachable — seamlessly fell back to the In-Browser Engine (PDF.js + SheetJS).'
+              : '本地后端连接中断，已自动切换为浏览器本地解析引擎（PDF.js + SheetJS）。'
+          );
+          setResult(parsed);
+          setStmtTab('income_statement');
+          return;
+        } catch {
+          // surface original error below
+        }
+      }
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
@@ -634,13 +667,15 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F4EA] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
                     <CheckCircle2 className="h-3 w-3" />
                     {en
-                      ? `Connected · FastAPI v${health.version} (PDF · Excel · CSV · SEC)`
-                      : `已连接 · FastAPI v${health.version}（PDF · Excel · CSV · 美股 SEC）`}
+                      ? `Connected · FastAPI v${health.version} (Python + SEC EDGAR)`
+                      : `已连接 · FastAPI v${health.version}（Python 完整引擎 + 美股 SEC）`}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold text-[#B45309]">
-                    <MinusCircle className="h-3 w-3" />
-                    {en ? 'Static Mode (Offline Previews Active)' : '纯静态模式（可查看中/美离线示例）'}
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F4F1] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F766E]">
+                    <CheckCircle2 className="h-3 w-3" />
+                    {en
+                      ? 'In-Browser Engine Ready · PDF.js + SheetJS (Zero Backend)'
+                      : '浏览器本地解析就绪 · PDF.js + SheetJS（免后端直接拖入）'}
                   </span>
                 )}
               </div>
@@ -705,7 +740,7 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".pdf,.xlsx,.xlsm,.csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+            accept=".pdf,.xlsx,.xlsm,.xls,.csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];
@@ -722,13 +757,13 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
           </h2>
           <p className="mt-1 max-w-lg text-xs text-[#555C66]">
             {en
-              ? 'Supports A-Share / BSE / NEEQ / English PDFs (auto-scales 万元/千元/$M), multi-sheet Wind/audit Excel workbooks, or stacked CSVs.'
-              : '兼容 A 股/北交所/新三板/英文 PDF（自动换算万元/千元/$M）、Wind/同花顺/审计多 Sheet Excel 及单表 CSV，自动识别中英文三大表科目。'}
+              ? 'Works right in your browser (zero server needed, files never leave your PC) or upgrades automatically when local FastAPI is running.'
+              : '支持直接在浏览器本地解析（无需启动后端，文件不离机），支持 A 股/北交所/新三板/英文 PDF（自动换算万元/千元/$M）、多 Sheet Excel 及 CSV。'}
           </p>
 
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
             <button
-              disabled={busy || !health}
+              disabled={busy}
               onClick={() => fileInputRef.current?.click()}
               className="inline-flex items-center gap-1.5 rounded-md bg-[#1F4E79] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#163A5B] disabled:cursor-not-allowed disabled:opacity-45"
             >
@@ -736,24 +771,34 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
               {busy ? busyMsg || (en ? 'Processing...' : '解析中...') : en ? 'Upload PDF / Excel / CSV' : '上传 PDF / Excel / CSV'}
             </button>
 
-            {health && (
-              <>
-                <a
-                  href={`${cleanedBase}/api/template.xlsx?lang=en`}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#D6D2C7] bg-[#FAF9F5] px-3 py-2 text-xs font-medium text-[#334155] hover:border-[#0F766E] hover:text-[#0F766E]"
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#0F766E]" />
-                  {en ? 'Excel Template (EN)' : '下载英文模板 (.xlsx)'}
-                </a>
-                <a
-                  href={`${cleanedBase}/api/template.xlsx?lang=zh`}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#D6D2C7] bg-[#FAF9F5] px-3 py-2 text-xs font-medium text-[#334155] hover:border-[#0F766E] hover:text-[#0F766E]"
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#0F766E]" />
-                  {en ? 'Excel Template (中文)' : '下载中文模板 (.xlsx)'}
-                </a>
-              </>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (health) {
+                  window.open(`${cleanedBase}/api/template.xlsx?lang=en`, '_blank');
+                } else {
+                  downloadClientExcelTemplate('en');
+                }
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-[#D6D2C7] bg-[#FAF9F5] px-3 py-2 text-xs font-medium text-[#334155] hover:border-[#0F766E] hover:text-[#0F766E]"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 text-[#0F766E]" />
+              {en ? 'Excel Template (EN)' : '下载英文模板 (.xlsx)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (health) {
+                  window.open(`${cleanedBase}/api/template.xlsx?lang=zh`, '_blank');
+                } else {
+                  downloadClientExcelTemplate('zh');
+                }
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-[#D6D2C7] bg-[#FAF9F5] px-3 py-2 text-xs font-medium text-[#334155] hover:border-[#0F766E] hover:text-[#0F766E]"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 text-[#0F766E]" />
+              {en ? 'Excel Template (中文)' : '下载中文模板 (.xlsx)'}
+            </button>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-[#EFECE4] pt-3 text-[11px]">
@@ -830,8 +875,15 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
           <div className="border-t border-[#ECE9E1] pt-3">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#334155]">
               <Terminal className="h-3.5 w-3.5 text-[#1F4E79]" />
-              {en ? '1-Command Self-Hosted Docker Container:' : '一键启动本地容器（前端 + 万能解析 API）：'}
+              {en
+                ? 'Optional Full Python Backend (for SEC EDGAR / Scanned OCR):'
+                : '可选本地 Python 引擎（用于美股 SEC 直查 / 扫描件 OCR）：'}
             </div>
+            <p className="mt-1 text-[11px] text-[#64748B]">
+              {en
+                ? 'Windows: double-click start_workbench.bat · macOS/Linux: ./start_workbench.sh · or Docker:'
+                : 'Windows 直接双击项目根目录 start_workbench.bat（macOS/Linux 运行 ./start_workbench.sh），或用 Docker：'}
+            </p>
             <div className="mt-1.5 flex items-center justify-between rounded-md bg-[#181C22] px-3 py-1.5 text-xs text-[#F1F5F9]">
               <code className="font-mono-num">{dockerCmd}</code>
               <button onClick={copyDockerCmd} className="text-[#94A3B8] hover:text-white" title="Copy">
@@ -839,9 +891,9 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
               </button>
             </div>
             <div className="font-mono-num mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10.5px] text-[#64748B]">
+              <span>start_workbench.bat</span>
               <span>POST /api/analyze-file</span>
               <span>GET /api/sec/{'{ticker}'}</span>
-              <span>GET /api/template.xlsx</span>
             </div>
           </div>
         </section>
@@ -876,7 +928,8 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
                 )}
               </div>
               <div className="font-mono-num mt-1 text-[11px] text-[#64748B]">
-                {result.meta.filename} · FY{result.meta.fiscalYear} · {industryLabel(result.meta.industryZh, lang)} · parsed in{' '}
+                {result.meta.filename} · FY{result.meta.fiscalYear} · {industryLabel(result.meta.industryZh, lang)}
+                {result.meta.sourceFormat ? ` · ${result.meta.sourceFormat}` : ''} · parsed in{' '}
                 <b>{(result.meta.parseMs / 1000).toFixed(2)}s</b>
               </div>
             </div>
@@ -993,6 +1046,31 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
               })}
             </div>
           </div>
+
+          {/* Comparable Financial-DNA Peers (from 865-Firm Corpus) */}
+          {result.similarPeers && result.similarPeers.length > 0 && (
+            <div className="rounded-md border border-[#E2DFD5] bg-[#FAF9F5] p-3">
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#1F4E79]">
+                {en
+                  ? 'AI Financial-DNA Comparable Peers (Cosine Similarity vs 865 Pure-NEEQ Corpus)'
+                  : 'AI 财务基因最相似可比同行（与 865 家样本库余弦相似度 Top-5）'}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {result.similarPeers.map((p) => (
+                  <div
+                    key={p.code}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#D6D2C7] bg-white px-2.5 py-1 text-[11px]"
+                  >
+                    <span className="font-mono-num font-bold text-[#1F4E79]">{p.code}</span>
+                    <span className="font-medium text-[#15181C]">{p.name}</span>
+                    <span className="font-mono-num rounded bg-[#E6F4F1] px-1.5 py-0.5 text-[10px] font-bold text-[#0F766E]">
+                      {(p.sim * 100).toFixed(1)}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Extracted Statements Inspector */}
           <div className="rounded-md border border-[#ECE9E1] p-3.5">

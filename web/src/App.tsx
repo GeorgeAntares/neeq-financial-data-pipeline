@@ -66,7 +66,7 @@ export default function App() {
                   {en ? 'NEEQ Financial Research Workbench' : '新三板（NEEQ）财报数据与风险研究工作台'}
                 </h1>
                 <span className="font-mono-num hidden rounded-full border border-[#D6D2C7] bg-[#FAF9F5] px-2 py-0.5 text-[10.5px] font-semibold text-[#475569] sm:inline-block">
-                  v0.8.0
+                  v0.8.1
                 </span>
               </div>
               <p className="mt-0.5 text-[11.5px] text-[#555C66]">
