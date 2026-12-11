@@ -141,8 +141,18 @@ def to_numeric_safe(value):
         return np.nan
     s = str(value).replace(",", "").replace("%", "").replace('"', "").replace("\u3000", " ").strip()
     s = s.replace(" ", "")
+    # Handle accounting parenthesized negatives e.g. (1,234.50) or ($1,234)
+    neg = False
+    if (s.startswith("(") and s.endswith(")")) or (s.startswith("（") and s.endswith("）")):
+        neg = True
+        s = s[1:-1].strip()
+    for prefix in ("US$", "HK$", "RMB", "CNY", "USD", "HKD", "EUR", "$", "¥", "￥", "€", "£"):
+        if s.upper().startswith(prefix):
+            s = s[len(prefix):].strip()
+            break
     try:
-        return float(s)
+        val = float(s)
+        return -val if neg else val
     except ValueError:
         return np.nan
 
