@@ -3,8 +3,8 @@
 供抉择，不是施工清单。选定一条后再写具体任务。  
 A decision note, not a work queue. Pick one axis, then schedule tasks.
 
-当前版本 **v0.4.0**。采集 → 解析 → 预处理 → 非参数假设检验 → 四问分析 → 一页纸报告卡，主干已打通并在 **865 家纯新三板公司** 上完成全量跑通。  
-Current tag is **v0.4.0**. Crawl, parse, preprocess, non-parametric tests, four-question analysis, and one-pager cards now run end-to-end across **865 pure-NEEQ firms**.
+当前版本 **v0.5.0**。采集 → 解析 → 预处理 → DuckDB/SQL 星型数仓 → 非参数假设检验 → 去泄漏风险模型 → 在线交互式研究工作台（GitHub Pages），全栈主干已在 **865 家纯新三板公司** 上完成端到端交付。  
+Current tag is **v0.5.0**. Crawl, parse, preprocess, DuckDB/Parquet SQL warehouse, non-parametric tests, leak-free risk modeling, and the live bilingual TypeScript/React/WASM workbench now run end-to-end across **865 pure-NEEQ firms**.
 
 分析报告：[`ANALYSIS_REPORT.md`](ANALYSIS_REPORT.md) / [`ANALYSIS_REPORT.en.md`](ANALYSIS_REPORT.en.md)。指标口径：[`company_metrics_dictionary.md`](company_metrics_dictionary.md)。
 
@@ -19,8 +19,9 @@ Current tag is **v0.4.0**. Crawl, parse, preprocess, non-parametric tests, four-
 | 行业分类 | ~98% | `sector_extractor.py` 自动从年报“挂牌公司管理型行业分类”提取证监会 19 门类，**98.4% 已归类**（未归档仅 14 家 / 1.6%） |
 | 预处理 | ~90% | 报表质量标记 + 竞赛口径体检 / 缺失机制 / IQR / 折内缩尾 + 新增 `其他收益` / `所得税费用` / 政府补助依赖红旗 |
 | 分析 | ~85% | 营运资金、应计、行业杜邦（616 家完整）、PCA（515 家）、Mann-Whitney U + Bootstrap 95% CI 检验、865 张四段报告卡 |
-| 呈现 | ~85% | 英文对外展示四联图（`docs/assets/`）、单家 `*_card.png`、行业 `industry_board.png`、12 家纯 NEEQ 开箱即用 Demo |
-| 模型 | ~75% | 去泄漏 5 折 CV（n=848，115 正例）：随机森林 ROC-AUC **0.638 ± 0.046**，PR-AUC **0.226**（+66% 提升） |
+| 呈现 | ~95% | **在线交互式研究工作台（`web/` → GitHub Pages，TypeScript + React + ECharts + 浏览器内 SQL WASM）**、英文四联展示图（`docs/assets/`）、单家 `*_card.png`、12 家开箱 Demo |
+| 数仓 | ~95% | **DuckDB + Parquet 星型模型（`sql/01–05` + `warehouse_builder.py`）**，含行业窗口函数（`PERCENT_RANK` / `NTILE`）与 CI 自动化 SQL 质量断言 |
+| 模型 | ~80% | 去泄漏 5 折 CV（n=848，115 正例）：随机森林 ROC-AUC **0.638 ± 0.046**，PR-AUC **0.226**（+66% 提升），并上线精确客户端 What-If 风险模拟器 |
 
 样本是 **865 家纯新三板（`43`/`83`/`87`）、全部 2025 年报** 的大截面（制造业 494、软件信息 145、其他 226），无创业板/北交所混入。同比用表内上期列。
 
@@ -36,7 +37,7 @@ Current tag is **v0.4.0**. Crawl, parse, preprocess, non-parametric tests, four-
 |----|------|--------|----------|
 | **1. 数据** | **✅ 已完成（v0.4.0）** | 修利润表/现金表跨页截断、清洗附注尾缀、927 份纯新三板全量重导出、CSRC 行业 98.4% 自动提取、补全其他收益/所得税与假设检验 | 已交付 |
 | **2. 问题** | 可选下一阶段 | 多年度面板（2022–2025 纵向趋势与跨期现金缺口预测），或围绕补助依赖（25%）/ 利息保障（47%）做专题研究 | 中 |
-| **3. 呈现** | 部分完成（v0.3.1 / v0.4.0） | 英文展示图与 7 标签一页纸已完成；可进一步做中文印刷风细节微调或交互式静态 HTML 仪表盘 | 小～中 |
+| **3. 呈现与工程** | **✅ 已完成（v0.5.0）** | DuckDB/SQL/Parquet 星型数仓 + TypeScript/React/ECharts/WASM SQL 在线工作台 + GitHub Actions 双作业 CI 与 GitHub Pages 自动部署 | 已交付 |
 
 三条可以先后做，同时铺开会互相抢口径。一次只开一条。  
 The three can follow each other. Opening all three at once fights over the same sample. Run one at a time.

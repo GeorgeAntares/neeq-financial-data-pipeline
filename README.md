@@ -1,20 +1,24 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
-  <img src="https://img.shields.io/badge/Version-0.4.0-blue?logo=git&logoColor=white" alt="Version">
-  <img src="https://img.shields.io/badge/Python-3.9+-blue?logo=python&logoColor=white" alt="Python">
+  <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml/badge.svg" alt="pages"></a>
+  <img src="https://img.shields.io/badge/Version-0.5.0-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/DuckDB-SQL%20%2B%20Parquet-FFF000?logo=duckdb&logoColor=black" alt="DuckDB">
+  <img src="https://img.shields.io/badge/TypeScript-React%20%2B%20WASM-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
 </p>
 
-<h1 align="center">NEEQ Financial Data Pipeline</h1>
+<h1 align="center">NEEQ Financial Data Pipeline &amp; Research Workbench</h1>
 
 <p align="center">
+  <a href="https://georgeantares.github.io/neeq-financial-data-pipeline/"><strong>🚀 Live Interactive Workbench (865 Firms · SQL WASM)</strong></a> ·
   <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a> ·
   <a href="ANALYSIS_REPORT.en.md"><strong>English Analysis Report</strong></a> |
   <a href="ANALYSIS_REPORT.md">中文分析报告</a>
 </p>
 
 <p align="center">
-  An end-to-end financial data engineering &amp; analytics pipeline for China's NEEQ (New Third Board) SMEs: crash-recoverable regulatory PDF ingestion, three-tier PDF/OCR table extraction, four-layer accounting-quality preprocessing, industry benchmarking, and automated one-page firm tearsheets.
+  A full-stack financial data engineering, analytics warehouse, and interactive research platform for China's NEEQ (New Third Board) SMEs: crash-recoverable regulatory PDF ingestion (<strong>Python</strong>), columnar star-schema modeling &amp; automated SQL quality audits (<strong>DuckDB + Parquet</strong>), non-parametric inference &amp; leak-free ML, and a zero-backend live explorer with in-browser SQL execution (<strong>TypeScript + React + ECharts + SQLite WASM</strong>).
 </p>
 
 ---
@@ -27,6 +31,8 @@ Financial statements from China's NEEQ (SME over-the-counter equity market) are 
 - **High-recall three-tier statement extraction**: `PyMuPDF`-accelerated page locator + `pdfplumber` (full-table continuation matching, split-column merging, repeated-header & footnote stripping, parent-statement cutoff) + `RapidOCR` fallback — achieving **99.3% net-profit** and **98.7% OCF** coverage across **865 pure-NEEQ FY2025 filings** (0 exceptions across 927 parsed PDFs).
 - **Automated CSRC sector classification**: `sector_extractor.py` parses official CSRC 19-category codes directly from annual-report overview pages (**98.4% classified**, cutting unclassified firms from 25.1% to 1.6%).
 - **Accounting-first 4-layer data hygiene & statistical inference**: COGS-only gross margin (`97.6%`), non-positive equity ROE freezing, balance-sheet articulation (`644/645 = 99.8%`), CAS *Other Income* subsidy screening (`25.0%` of profitable firms), pure-NumPy **Mann-Whitney U tests + Bootstrap 95% CIs**, and leak-free in-fold CV preprocessing (`QuantileWinsorizer` + `SimpleImputer`).
+- **Modern SQL Analytics Warehouse (`sql/` + `warehouse_builder.py`)**: Materializes all 865 pure-NEEQ firms into a ZSTD-compressed **DuckDB + Parquet Star Schema** (`dim_company`, `fact_financials`, `fact_ratios`, `fact_red_flags`), window-function peer percentiles (`PERCENT_RANK()`, `NTILE(4)`), and automated SQL data-quality assertions verified in CI.
+- **Live Interactive Web Workbench (`web/` → GitHub Pages)**: Click [**georgeantares.github.io/neeq-financial-data-pipeline**](https://georgeantares.github.io/neeq-financial-data-pipeline/) to screen all **865 firms** with live one-page tearsheets, toggle outlier treatments in real time, stress-test the exact fitted L2 cash-gap model in a What-If simulator, download the ZSTD Parquet dataset, and execute arbitrary **SQL (CTEs & window functions)** directly in-browser via **SQLite WASM**.
 
 ---
 
@@ -35,12 +41,12 @@ Financial statements from China's NEEQ (SME over-the-counter equity market) are 
 ```mermaid
 flowchart LR
     A["NEEQ / CNINFO API<br/>Date-Range Search"] --> B["SQLite WAL State Machine<br/>pending → downloading → downloaded"]
-    B --> C["3-Tier PDF Parser<br/>pdfplumber → PyMuPDF → RapidOCR"]
-    C --> D["Consolidated Statements<br/>BS · IS · CF CSVs"]
-    D --> E["4-Layer Quality &amp; Preprocess<br/>Articulation · Missing Mechanism · IQR"]
-    E --> F["Industry Portrait &amp; DuPont<br/>Working Capital · Accruals · SVD PCA"]
-    E --> G["Firm Tearsheets &amp; Red Flags<br/>One-Page Visual Cards"]
-    E --> H["Leak-Free CV Appendix<br/>In-Fold Winsorize + Logit / RF"]
+    B --> C["3-Tier PDF Parser<br/>PyMuPDF → pdfplumber → RapidOCR"]
+    C --> D["4-Layer Accounting Hygiene<br/>Articulation · Missingness · CSRC Sectors"]
+    D --> E["DuckDB + Parquet Warehouse<br/>sql/01–05 Star Schema &amp; SQL QA"]
+    D --> F["Statistical Lab &amp; Leak-Free CV<br/>Mann-Whitney U · DuPont · RF/Logit + SHAP"]
+    E --> G["TypeScript / React Live Workbench<br/>865-Firm Tearsheets · Risk Simulator · WASM SQL"]
+    F --> G
 ```
 
 ---
@@ -169,6 +175,16 @@ python cash_gap_model.py          # Leak-free in-fold CV cash-gap classifier (n=
 python report_card.py             # Four-section firm cards + 7 red-flag screen + tearsheets
 python showcase_charts.py         # English publication figures under docs/assets/
 python chart_catalog.py           # Organize figures by analytical question
+python warehouse_builder.py       # Build DuckDB + Parquet star schema & export web/public/data/
+```
+
+### Run the Interactive Web Workbench Locally
+
+```bash
+cd web
+npm install
+npm run dev      # http://localhost:5173 (copies local sql-wasm.wasm automatically)
+npm run build    # TypeScript typecheck + production bundle -> web/dist/
 ```
 
 > **Note on Modeling Rigor**: On the expanded **848-firm** pure-NEEQ labeled set (`115` positives, `13.6%`), predicting `Net Profit > 0 & OCF < 0` from non-leaky balance-sheet and income-statement ratios with **in-fold** `QuantileWinsorizer` + `SimpleImputer` achieves **Random Forest 5-fold ROC-AUC `0.638 ± 0.046`** and **PR-AUC `0.226 ± 0.026`** (+66% lift over `0.136` baseline; L2 Logit ROC-AUC `0.592 ± 0.050`). Earlier scripts (`ml_financial_health.py`, `ml_evaluation.py`, `shap_analysis.py`, `dl_financial_health.py`) remain archived as cash-flow control experiments, not credit ratings.
@@ -178,10 +194,14 @@ python chart_catalog.py           # Organize figures by analytical question
 ## Testing & CI
 
 ```bash
+# Python + DuckDB SQL warehouse unit tests (113 tests)
 python -m unittest discover -s tests -v
+
+# TypeScript strict typecheck + Vite production build
+cd web && npm ci && npm run build
 ```
 
-The test suite covers **110 unit tests** across 18 modules (crawler normalization, SQLite WAL state recovery, PDF continuation/split-column parsing, CSRC PDF sector extraction, pure-NumPy Mann-Whitney U & Bootstrap CIs, accounting metrics & subsidy flags, missingness/IQR preprocessing, DuPont/SVD PCA, leak-free in-fold winsorization, report-card rendering, and bundled `sample_data/` end-to-end checks). GitHub Actions runs the full suite on Python 3.11 (including `matplotlib` and `scikit-learn`, excluding heavy `torch`).
+The test suite covers **113 unit tests** across 19 modules—including crawler normalization, SQLite WAL state recovery, PDF continuation/split-column parsing, CSRC PDF sector extraction, pure-NumPy Mann-Whitney U & Bootstrap CIs, accounting metrics & subsidy flags, **DuckDB Star-Schema SQL execution & Parquet QA assertions** (`tests/test_warehouse.py`), leak-free in-fold winsorization, report-card rendering, and bundled `sample_data/` end-to-end checks. GitHub Actions runs both Python/DuckDB tests and the TypeScript/Vite build on every PR, and automatically deploys `web/dist/` to **GitHub Pages** on merges to `main`.
 
 ---
 
@@ -195,29 +215,30 @@ neeq-financial-data-pipeline/
 ├── database.py                  # SQLite WAL state machine & crawl run tracking
 ├── pdf_parser.py                # 3-tier PDF statement locator & table extractor
 ├── data_exporter.py             # Statement CSV exporter
-├── reexport_csvs.py             # Batch re-export from on-disk annual-report PDFs
-├── company_metrics.py           # First-block wide table + statement-quality flags
+├── reexport_csvs.py             # Parallel batch re-export from on-disk annual-report PDFs
+├── company_metrics.py           # First-block wide table + statement-quality & subsidy flags
 ├── preprocess.py                # Field audit, missingness log, IQR & scaling
 ├── industry_groups.py           # CSRC sector mapping (PDF folders or sector_map.csv)
 ├── sector_extractor.py          # Automated CSRC 19-sector extractor from annual-report PDFs
 ├── stat_tests.py                # Pure-NumPy Mann-Whitney U & Bootstrap 95% CI tests
 ├── industry_portrait.py         # Working-capital & accruals portraits + robustness + tests
 ├── dupont_pca.py                # Industry DuPont decomposition + NumPy SVD PCA
-├── cash_gap_model.py            # Leak-free in-fold CV cash-gap baseline (appendix)
-├── report_card.py               # Firm-level four-section report cards & red flags
+├── cash_gap_model.py            # Leak-free in-fold CV cash-gap baseline + SHAP
+├── report_card.py               # Firm-level four-section report cards & 7 red flags
 ├── report_charts.py             # Tearsheet & cross-section figure renderer
 ├── showcase_charts.py           # English showcase figure generator (docs/assets/)
-├── chart_theme.py               # Print-style editorial matplotlib theme
-├── chart_catalog.py             # Question-based chart organizer
+├── warehouse_builder.py         # DuckDB + Parquet Star-Schema builder & web data exporter
+├── sql/                         # 5 production SQL models (Star Schema, benchmarks, window ranks, QA)
+├── web/                         # TypeScript + React + Vite + ECharts + SQLite WASM live workbench
 ├── run_demo.py                  # Zero-crawl reproducible demo on sample_data/
 ├── sample_data/                 # Bundled 12-firm pure-NEEQ CSVs + sector_map.csv
 ├── docs/assets/                 # Committed English showcase charts
-├── tests/                       # 17 unit-test modules (GitHub Actions CI)
+├── tests/                       # 19 unit-test modules (113 tests in GitHub Actions CI)
 ├── ANALYSIS_REPORT.en.md        # Full English analytical report
 ├── ANALYSIS_REPORT.md           # Full Chinese analytical report
 ├── company_metrics_dictionary.md
-├── ROADMAP.md                   # Next-phase axes (Data / Questions / Presentation)
-└── .github/workflows/test.yml
+├── ROADMAP.md                   # Roadmap & completed milestones
+└── .github/workflows/           # CI tests (Python + DuckDB + Web) & GitHub Pages deploy
 ```
 
 *Legacy / utility scripts kept for reproducibility: `financial_analysis.py`, `cashflow_features.py`, `ml_financial_health.py`, `ml_evaluation.py`, `shap_analysis.py`, `dl_financial_health.py`, `csv_to_pdf.py`, `retry_backup_pdfs.py`, `smoke_test.py`.*
