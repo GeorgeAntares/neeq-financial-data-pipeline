@@ -5,6 +5,18 @@ All notable changes follow Semantic Versioning and Keep a Changelog.
 
 ## [Unreleased]
 
+## [v0.7.0] - 2026-12-11
+
+跨会计准则万能财报引擎升级（**CAS + IFRS + US GAAP**）：突破纯新三板格式限制，全面兼容中国 A 股/北交所/新三板/英文年报 PDF（含自动单位换算与四列表合并识别）、任意公司多 Sheet Excel (`.xlsx`) / CSV 三大表上传（附中英文模板下载），以及美股 **SEC EDGAR 官方 10-K XBRL** 实时直查。  
+Cross-standard universal financial statement engine (CAS / IFRS / US GAAP): added PDF unit/currency scaling & 4-column consolidated selection, multi-sheet Excel (`.xlsx`) & CSV adapters with bilingual templates, English GAAP/IFRS line-item mapping, and live US equity SEC EDGAR 10-K XBRL lookup.
+
+### Added / 新增
+
+- `statement_adapters.py`：新增三大通用适配器——(1) 多 Sheet Excel (`.xlsx`) / 单表 CSV 自动识别解析器（兼容中英文表头、括号负数与单位缩放）；(2) 中英文标准三表 `.xlsx` 模板生成器；(3) 美股 **SEC EDGAR 官方 `companyfacts` XBRL** 适配器（支持全部美股 10-K 年报直查） / Multi-format Excel/CSV adapter, bilingual `.xlsx` template generator, and official SEC EDGAR 10-K XBRL adapter
+- `pdf_parser.py` & `company_metrics.py` & `financial_analysis.py`：新增表头单位/币种自动检测与换算（`元/千元/万元/百万元/亿元`、`in thousands/millions/billions`、`CNY/USD/HKD/EUR`）、A 股四列并排表「合并列」优先识别、全套英文 US GAAP/IFRS 三大表科目同义词、全市场板块识别（`SSE/SZSE/STAR/ChiNext/BSE/NEEQ/HKEX/US`）与银行/保险机构自动提示 / PDF unit/currency auto-scaling, 4-column A-share consolidated selection, full English GAAP/IFRS synonym mapping, global venue tagging, and bank/insurer detection
+- `api_server.py` & `web/src/components/PdfUploadTab.tsx`：新增 `POST /api/analyze-file`（`.pdf`/`.xlsx`/`.csv`）、`GET /api/sec/{ticker}`、`GET /api/template.xlsx?lang=en|zh` 接口，并将前端第 6 页签升级为多币种自适应的 **Universal Analyzer（PDF / Excel / SEC）**（含中/美离线示例预览） / Universal file upload, SEC EDGAR lookup, template download endpoints, and currency-aware Universal Analyzer UI tab
+- `tests/test_universal_adapters.py`：新增 7 项跨准则与多格式单测（总计 **125 项 Python/SQL/API 单测**） / 7 new cross-standard adapter & API tests (125 total)
+
 ## [v0.6.1] - 2026-12-11
 
 仓库目录整洁重构：在不破坏任何核心流水线入口与 118 项单测的前提下，将 15 个非主入口文件按职责归档，显著降低根目录噪音。  

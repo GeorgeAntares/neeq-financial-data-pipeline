@@ -21,19 +21,33 @@ export function fmtNum(v: number | null | undefined, digits = 2): string {
   return v.toFixed(digits);
 }
 
-export function fmtCny(v: number | null | undefined, lang: Lang = 'en'): string {
+export function currencySymbol(currency = 'CNY'): string {
+  const c = currency.toUpperCase();
+  if (c === 'USD') return '$';
+  if (c === 'HKD') return 'HK$';
+  if (c === 'EUR') return '€';
+  if (c === 'GBP') return '£';
+  return '¥';
+}
+
+export function fmtMoney(v: number | null | undefined, currency = 'CNY', lang: Lang = 'en'): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—';
+  const sym = currencySymbol(currency);
   const abs = Math.abs(v);
   const sign = v < 0 ? '-' : '';
-  if (lang === 'zh') {
-    if (abs >= 1e8) return `${sign}¥${(abs / 1e8).toFixed(2)}亿`;
-    if (abs >= 1e4) return `${sign}¥${(abs / 1e4).toFixed(1)}万`;
-    return `${sign}¥${abs.toFixed(0)}`;
+  if (lang === 'zh' && currency.toUpperCase() === 'CNY') {
+    if (abs >= 1e8) return `${sign}${sym}${(abs / 1e8).toFixed(2)}亿`;
+    if (abs >= 1e4) return `${sign}${sym}${(abs / 1e4).toFixed(1)}万`;
+    return `${sign}${sym}${abs.toFixed(0)}`;
   }
-  if (abs >= 1e9) return `${sign}¥${(abs / 1e9).toFixed(2)}B`;
-  if (abs >= 1e6) return `${sign}¥${(abs / 1e6).toFixed(1)}M`;
-  if (abs >= 1e3) return `${sign}¥${(abs / 1e3).toFixed(0)}K`;
-  return `${sign}¥${abs.toFixed(0)}`;
+  if (abs >= 1e9) return `${sign}${sym}${(abs / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${sign}${sym}${(abs / 1e6).toFixed(1)}M`;
+  if (abs >= 1e3) return `${sign}${sym}${(abs / 1e3).toFixed(0)}K`;
+  return `${sign}${sym}${abs.toFixed(0)}`;
+}
+
+export function fmtCny(v: number | null | undefined, lang: Lang = 'en'): string {
+  return fmtMoney(v, 'CNY', lang);
 }
 
 export function fmtPVal(p: number | null | undefined): string {
