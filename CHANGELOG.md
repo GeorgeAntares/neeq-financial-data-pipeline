@@ -5,6 +5,19 @@ All notable changes follow Semantic Versioning and Keep a Changelog.
 
 ## [Unreleased]
 
+## [v0.8.0] - 2026-12-11
+
+应用 AI 与可溯源金融智能套件升级（**Applied AI & Grounded RAG Suite**）：全面引入无监督财务异常检测、财务基因向量可比同行检索、四模型去泄漏表格 AI 基准与概率校准、年报全文分节 BM25 RAG 与审计风险挖掘，以及自带**确定性数值防幻觉核验器**的零 Key / BYOK 金融 AI Copilot。  
+Applied AI & Agentic Financial Intelligence release: added Isolation Forest anomaly detection with red-flag cross-audit, Financial-DNA cosine peer retrieval, a 4-model zero-leakage tabular AI benchmark with calibration curves, section-aware annual-report PDF RAG, and a grounded Financial Audit Copilot with deterministic numerical hallucination verification.
+
+### Added / 新增
+
+- `ai_intelligence.py`：新增三大表格 AI 引擎——(1) **Isolation Forest 无监督财务异常检测**（全量 865 家打分 + 单家 z-score 异常归因，Top-5% 异常公司 44 家中 **86.4%** 同步触发会计红旗，Mann-Whitney U `p = 0.025`）；(2) **财务基因 L2 归一化余弦相似度可比同行检索**（支持 865 家预计算 Top-5 相似公司及新上传财报实时匹配）；(3) **四模型统一 5 折折内 CV 基准与 5 分箱概率校准**（正则化 **MLP `(32,16)`** ROC-AUC **`0.671`** / PR-AUC **`0.274`** [+101% 提升] / Brier **`0.117`** 领跑，紧随 RF `0.638`、HistGBDT `0.633` 与 L2 Logit `0.593`） / Isolation Forest anomaly detection, L2 cosine peer embeddings, and 4-model zero-leakage CV benchmark with reliability calibration
+- `rag_copilot.py`：新增年报全文分节 **双语 Okapi BM25 检索器**（含中英跨语言同义词加权扩展、目录页过滤与 `[P1 · p.XX]` 页码溯源）、法定审计意见识别、5 类风险披露密度计数、审计事实库 `[F1]`–`[F6]`、零 Key 确定性研报引擎 + 可选 BYOK 大模型接口（OpenAI 兼容 / DeepSeek / 通义千问 / Gemini / 本地 Ollama），以及**确定性数值忠实度核验器（Numerical Faithfulness Guardrail）** / Bilingual section-aware PDF BM25 RAG, statutory audit opinion & narrative risk-signal mining, zero-key + BYOK LLM copilot, and deterministic numerical hallucination verifier
+- `warehouse_builder.py` & `api_server.py`：数仓导出 `neeq_workbench.json` 升级至 `v0.8.0`（内嵌 865 家 AI 异常分、余弦可比同行、四模型基准与 126 页真实年报 `839944 神州精工` 预索引 RAG，GitHub Pages 零后端开箱即用）；FastAPI 新增 `POST /api/ai/rag-search`、`POST /api/ai/copilot` 及 16 会话 LRU PDF RAG 缓存 / Enriched static web bundle & Parquet with AI scores/peers/benchmark/sample RAG; added `/api/ai/rag-search` and `/api/ai/copilot` endpoints
+- `web/src/components/AiCopilotTab.tsx` & `ScreenerTab.tsx` & `RiskModelTab.tsx` & `OverviewTab.tsx`：新增第 7 页签 **AI Copilot & RAG**（含 100% 数值核验徽章、实时 BM25 检索与 BYOK 切换），升级 Tab 2（AI 异常筛选器与可点击 Top-5 可比同行芯片）与 Tab 4（四模型基准表、ROC/PR/校准曲线与孤立森林交叉印证卡） / Added Tab 7 AI Copilot & RAG, AI anomaly filter & clickable peer chips in Tab 2, and 4-model benchmark + calibration curves in Tab 4
+- `tests/test_ai_and_rag.py`：新增 6 项 AI/RAG 与防幻觉核验单元/接口测试（全量总计 **131 项 Python/SQL/API/AI 单测**） / 6 new Applied AI, RAG & hallucination guardrail tests (131 total)
+
 ## [v0.7.0] - 2026-12-11
 
 跨会计准则万能财报引擎升级（**CAS + IFRS + US GAAP**）：突破纯新三板格式限制，全面兼容中国 A 股/北交所/新三板/英文年报 PDF（含自动单位换算与四列表合并识别）、任意公司多 Sheet Excel (`.xlsx`) / CSV 三大表上传（附中英文模板下载），以及美股 **SEC EDGAR 官方 10-K XBRL** 实时直查。  

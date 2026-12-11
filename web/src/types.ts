@@ -1,6 +1,6 @@
 export type Lang = 'en' | 'zh';
 
-export type TabId = 'overview' | 'screener' | 'statlab' | 'riskmodel' | 'sql' | 'upload';
+export type TabId = 'overview' | 'screener' | 'statlab' | 'riskmodel' | 'sql' | 'upload' | 'copilot';
 
 export interface MetaInfo {
   version: string;
@@ -95,6 +95,19 @@ export interface FirmRecord {
   fSubsidy: boolean;
   fCashConv: boolean;
   fIntCov: boolean;
+  // Applied AI fields
+  aiAnomalyScore?: number | null;
+  aiIsAnomaly?: boolean;
+  aiDrivers?: { feature: string; labelEn: string; labelZh: string; zScore: number }[];
+  similarPeers?: {
+    code: string;
+    name: string;
+    indEn: string;
+    sim: number;
+    gm: number | null;
+    roe: number | null;
+    nFlags: number;
+  }[];
 }
 
 export interface SectorBenchmark {
@@ -267,6 +280,84 @@ export interface SqlModelSource {
   sql: string;
 }
 
+export interface AiBenchmarkModelRow {
+  model: string;
+  labelEn: string;
+  labelZh: string;
+  nFolds: number;
+  rocAucMean: number;
+  rocAucStd: number;
+  prAucMean: number;
+  prAucStd: number;
+  f1Mean: number;
+  recallMean: number;
+  precisionMean: number;
+  brierScore: number | null;
+}
+
+export interface AiCalibrationBin {
+  bin: number;
+  n: number;
+  meanPred: number;
+  obsRate: number;
+}
+
+export interface AiBundle {
+  benchmark: {
+    n: number;
+    nPos: number;
+    prevalence: number;
+    models: AiBenchmarkModelRow[];
+    curves: Record<string, { roc: [number, number][]; pr: [number, number][] }>;
+    calibration: Record<string, AiCalibrationBin[]>;
+  } | null;
+  anomalySummary: {
+    nTotal: number;
+    nAnomalies: number;
+    contamination: number;
+    meanFlagsAnomaly: number;
+    meanFlagsNormal: number;
+    pctAnomaliesWithRedFlag: number;
+    mannWhitneyP: number | null;
+    rankBiserial: number | null;
+  } | null;
+  topAnomalies: {
+    code: string;
+    name: string;
+    score: number;
+    nFlags: number;
+    drivers: { feature: string; labelEn: string; labelZh: string; zScore: number }[];
+  }[];
+  sampleRag: {
+    stockCode: string;
+    companyName: string;
+    filename: string;
+    nPagesIndexed: number;
+    auditOpinion: {
+      code: string;
+      labelEn: string;
+      labelZh: string;
+      page: number | null;
+      isClean: boolean | null;
+    };
+    riskSignals: {
+      key: string;
+      labelEn: string;
+      labelZh: string;
+      mentions: number;
+      samplePage: number | null;
+      sampleQuote: string;
+    }[];
+    chunks: {
+      id: string;
+      page: number;
+      sectionEn: string;
+      sectionZh: string;
+      text: string;
+    }[];
+  } | null;
+}
+
 export interface WorkbenchBundle {
   meta: MetaInfo;
   firms: FirmRecord[];
@@ -282,6 +373,7 @@ export interface WorkbenchBundle {
   };
   redFlags: RedFlagSummaryRow[];
   model: ModelArtifact | null;
+  ai?: AiBundle;
   dataQualityChecks: DataQualityCheck[];
   sqlModels: SqlModelSource[];
 }

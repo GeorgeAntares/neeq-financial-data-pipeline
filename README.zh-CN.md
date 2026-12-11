@@ -1,8 +1,9 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml/badge.svg" alt="pages"></a>
-  <img src="https://img.shields.io/badge/Version-0.7.0-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.8.0-blue?logo=git&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/Applied%20AI-MLP%20%2B%20RAG%20%2B%20IsolationForest-7C3AED" alt="Applied AI">
   <img src="https://img.shields.io/badge/DuckDB-SQL%20%2B%20Parquet-FFF000?logo=duckdb&logoColor=black" alt="DuckDB">
   <img src="https://img.shields.io/badge/FastAPI-Docker-009688?logo=fastapi&logoColor=white" alt="FastAPI">
   <img src="https://img.shields.io/badge/TypeScript-React%20%2B%20WASM-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
@@ -33,6 +34,11 @@
 - 公司级指标、证监会 19 门类自动识别（98.4%）、非参数 Mann-Whitney U + Bootstrap 95% CI 检验、7 项红旗审计（含政府补助依赖）、杜邦 / PCA、公司一页纸报告卡及去泄漏现金缺口模型
 - **DuckDB + Parquet 星型 SQL 数仓**（`sql/01_star_schema.sql` ~ `05_audit_data_quality.sql` + `warehouse_builder.py`）：CTE、窗口函数（`PERCENT_RANK` / `NTILE`）与 SQL 自动化数据质量断言
 - **在线交互式工作台（`web/` → GitHub Pages）**：865 家公司筛选与动态一页纸 Tearsheet、四口径稳健性实验室、可拖动滑块的现金缺口 What-If 模拟器、支持直接写 SQL 的浏览器端 WASM 查询引擎，以及中英文一键切换与 Parquet 直接下载
+- **应用 AI 与可溯源金融研报智能套件（`ai_intelligence.py` + `rag_copilot.py` + 第 7 页签 `AI 研报助手与 RAG`）**：
+  - **无监督财务异常检测（Isolation Forest）**：全量 865 家公司自动打分与单家 z-score 异常归因，检出的 Top-5% AI 异常公司（44 家）中有 **86.4%** 同步触发人工会计红旗（Mann-Whitney U `p = 0.025`）。
+  - **财务基因向量可比公司检索**：L2 归一化财务比率嵌入 + 余弦相似度 Top-5 相似公司一键跳转，并支持新上传财报实时匹配可比同行。
+  - **四模型严格去泄漏 AI 基准与概率校准**：统一 5 折折内 CV 对比正则化 **MLP 神经网络 `(32,16)`**（ROC-AUC **`0.671`**、PR-AUC **`0.274`** [+101% 提升]、Brier **`0.117`** 全面领跑）、随机森林（`0.638`）、HistGBDT（`0.633`）与 L2 逻辑回归（`0.593`），配套四模型 ROC / PR / 5 分箱校准曲线。
+  - **年报全文分节 RAG 与防数值幻觉核验器**：双语 Okapi BM25 跨页检索（精确标注 `[P1 · p.XX]`）、审计意见与 5 类风险披露密度挖掘、零 Key 确定性研报引擎（GitHub Pages 离线开箱可用）+ 可选 BYOK 实时大模型（OpenAI 兼容 / DeepSeek / 通义千问 / Gemini / 本地 Ollama），每次输出强制经由**数值忠实度核验器**逐一核对审计事实库 `[F1]`–`[F6]`。
 - **跨会计准则万能财报解析引擎（`api_server.py` + `statement_adapters.py` + Docker）**：一条 `docker compose up --build` 命令在 `http://localhost:8000` 启动完整容器，支持 **A 股/北交所/新三板/英文 PDF**（自动换算元/千元/万元/百万美元 + 合并/母公司四列表自动选列）、**任意多 Sheet Excel (`.xlsx`) / CSV 三大表上传**（内置中英文标准模板下载），以及 **美股 SEC EDGAR 官方 10-K XBRL 直查**（输入 `AAPL` / `MSFT` / `NVDA` 等即时生成同套瀑布图、杜邦分解与风险评估）
 
 默认数据源是 **NEEQ**。巨潮请加 `--source cninfo`。
@@ -150,7 +156,7 @@ v0.4.0 已完成全量 **927 份纯新三板 2025 年报**并行重导出（0 �
 - **非参数统计检验（软件 145 家 vs 制造 494 家，`stat_tests.py`）**：扩样本后软件与制造 DSO 差收窄为不显著（104 vs 97 天，`p=0.087`；去 IQR 后 95 vs 94 天，`p=0.471`）；**存货周转 DIO** 显著更快（71 vs 117 天，`p<0.001`）；**毛利率**显著更高（31.8% vs 25.0%，`p<0.001`），但**净利率**（−0.4% vs 4.2%，`p<0.001`）与 **ROE**（0.9% vs 5.4%，`p=0.007`）均显著低于制造。
 - **杜邦与 PCA**：有效正权益完整个案 **616 家**（制造 360 / 软件 93 / 其他 163，恒等式最大误差 `2.22e-16`），ROE 差异主要由净利率驱动（Spearman `0.906`）；SVD PCA（`n=515`）前三主成分解释 67.4% 方差（杠杆 / 规模 / 现金）。
 - **公司报告卡与七项红旗**：新增 **其他收益（95.7%）** 与 **所得税费用（91.6%）**；525 家盈利公司中有 **131 家（25.0%）** 触发「补助依赖偏高（其他收益/营业利润 ≥ 30%）」，其余高频红旗为利息保障偏弱（367/781 = 47.0%）与收现率偏低（148/854 = 17.3%）。
-- **无泄漏现金缺口分类（`n=848`，115 正例 = 13.6%）**：训练折内 `QuantileWinsorizer` + 中位数填补，修截断扩样本后随机森林 5 折 ROC-AUC 从 `0.34` 跃升至 **`0.638 ± 0.046`**（PR-AUC `0.226 ± 0.026`，较基线提升 66%；逻辑回归 `0.592 ± 0.050`）。
+- **四模型去泄漏 AI 基准与无监督交叉印证（`n=848`，115 正例 = 13.6%）**：训练折内 `QuantileWinsorizer` + 中位数填补，正则化 **MLP `(32,16)`** 5 折 ROC-AUC **`0.671`**、PR-AUC **`0.274`**（+101% 提升）、Brier **`0.117`** 领跑（随机森林 `0.638`、HistGBDT `0.633`、L2 逻辑回归 `0.593`）；无监督 **Isolation Forest** Top-5% 异常公司（44 家）中 **86.4%** 同步触发会计红旗（`p = 0.025`）。
 
 ```bash
 python run_demo.py                # 零爬虫一键跑通 sample_data/ 12 家纯新三板样本
@@ -180,7 +186,10 @@ python scripts/csv_to_pdf.py               # 工具：CSV 渲染为可打印财�
 
 ```text
 neeq-financial-data-pipeline/
-├── api_server.py                # 可选 FastAPI 实时年报 PDF 上传解析与打分服务
+├── api_server.py                # FastAPI 万能财报解析与 AI Copilot/RAG 微服务
+├── ai_intelligence.py           # 孤立森林异常检测、财务基因余弦同行检索与四模型 CV 基准
+├── rag_copilot.py               # 年报分节 BM25 RAG、审计/风险信号挖掘与防幻觉数值核验器
+├── statement_adapters.py        # 跨准则多格式适配器（Excel / CSV / 美股 SEC EDGAR XBRL）
 ├── main.py                      # 采集与解析 CLI 入口
 ├── run_demo.py                  # 12 家纯新三板零爬虫一键 Demo
 ├── warehouse_builder.py         # DuckDB + Parquet 星型数仓构建与前端数据导出
@@ -191,7 +200,7 @@ neeq-financial-data-pipeline/
 ├── experiments/                 # 早期现金流 ML/DL 对照实验（RF / SHAP / MLP）
 ├── scripts/                     # 维护与辅助脚本（smoke_test / retry_backup_pdfs / csv_to_pdf）
 ├── sample_data/                 # 内置 12 家纯新三板样本 CSV + sector_map.csv
-├── tests/                       # 20 份单元与集成测试（118 项单测）
+├── tests/                       # 22 份单元与集成测试（131 项单测）
 ├── .github/workflows/           # 三作业 CI（单测 + 前端构建 + Docker 实测）与 Pages 部署
 ├── ANALYSIS_REPORT.md / ANALYSIS_REPORT.en.md
 ├── README.md / README.zh-CN.md / CHANGELOG.md / ROADMAP.md
@@ -207,7 +216,7 @@ CSV 列为「项目 + 两列金额」（期末/期初或本期/上期）。产�
 python -m unittest discover -s tests -v
 ```
 
-CI 每次 PR 同步运行 118 项 Python/DuckDB/FastAPI 单测、TypeScript/Vite 构建及 Docker 多阶段构建实测。
+CI 每次 PR 同步运行 131 项 Python/DuckDB/FastAPI/AI 单测、TypeScript/Vite 构建及 Docker 多阶段构建实测。
 
 ## 数据源
 

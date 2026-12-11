@@ -17,6 +17,9 @@ export function OverviewTab({ data, lang, onSelectSector, onJumpTab }: OverviewT
   const en = lang === 'en';
 
   const rfCv = model?.cvSummary.find((r) => r.model === 'random_forest');
+  const bestAiModel = data.ai?.benchmark?.models.length
+    ? [...data.ai.benchmark.models].sort((a, b) => b.rocAucMean - a.rocAucMean)[0]
+    : null;
 
   const topSectors = useMemo(() => sectors.slice(0, 12), [sectors]);
 
@@ -260,17 +263,23 @@ export function OverviewTab({ data, lang, onSelectSector, onJumpTab }: OverviewT
 
         <div className="col-span-2 rounded-lg border border-[#E2DFD5] bg-white p-4 shadow-xs md:col-span-1">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-            {en ? 'Leak-Free RF ROC-AUC' : '去泄漏模型 ROC-AUC'}
+            {bestAiModel
+              ? en ? 'Leak-Free AI ROC-AUC' : '去泄漏 AI ROC-AUC'
+              : en ? 'Leak-Free RF ROC-AUC' : '去泄漏模型 ROC-AUC'}
           </div>
           <div className="font-mono-num mt-1 text-2xl font-bold text-[#B45309]">
-            {rfCv ? rfCv.roc_auc_mean.toFixed(3) : '—'}
+            {bestAiModel ? bestAiModel.rocAucMean.toFixed(3) : rfCv ? rfCv.roc_auc_mean.toFixed(3) : '—'}
           </div>
           <div className="mt-1 text-xs text-[#555C66]">
-            {rfCv && model
+            {bestAiModel && model
               ? en
-                ? `PR-AUC ${rfCv.pr_auc_mean.toFixed(3)} (+${Math.round((rfCv.pr_auc_mean / model.prevalence - 1) * 100)}% lift)`
-                : `PR-AUC ${rfCv.pr_auc_mean.toFixed(3)}（基线提升 +${Math.round((rfCv.pr_auc_mean / model.prevalence - 1) * 100)}%）`
-              : '—'}
+                ? `MLP PR ${bestAiModel.prAucMean.toFixed(3)} (+${Math.round((bestAiModel.prAucMean / model.prevalence - 1) * 100)}% lift)`
+                : `MLP PR ${bestAiModel.prAucMean.toFixed(3)}（+${Math.round((bestAiModel.prAucMean / model.prevalence - 1) * 100)}%）`
+              : rfCv && model
+                ? en
+                  ? `PR-AUC ${rfCv.pr_auc_mean.toFixed(3)} (+${Math.round((rfCv.pr_auc_mean / model.prevalence - 1) * 100)}% lift)`
+                  : `PR-AUC ${rfCv.pr_auc_mean.toFixed(3)}（基线提升 +${Math.round((rfCv.pr_auc_mean / model.prevalence - 1) * 100)}%）`
+                : '—'}
           </div>
         </div>
       </div>
