@@ -1,7 +1,7 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml/badge.svg" alt="pages"></a>
-  <img src="https://img.shields.io/badge/Version-0.6.0-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.6.1-blue?logo=git&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/DuckDB-SQL%20%2B%20Parquet-FFF000?logo=duckdb&logoColor=black" alt="DuckDB">
   <img src="https://img.shields.io/badge/FastAPI-Docker-009688?logo=fastapi&logoColor=white" alt="FastAPI">
@@ -217,39 +217,31 @@ The test suite covers **118 unit & integration tests** across 20 modules—inclu
 
 ```text
 neeq-financial-data-pipeline/
+├── api_server.py                # Optional FastAPI real-time PDF parser & scoring microservice
 ├── main.py                      # CLI orchestrator for NEEQ / CNINFO crawl & parse
-├── neeq_crawler.py              # NEEQ JSONP search, title filter, atomic PDF download
-├── cninfo_api.py                # Optional CNINFO (巨潮) API client
-├── database.py                  # SQLite WAL state machine & crawl run tracking
-├── pdf_parser.py                # 3-tier PDF statement locator & table extractor
-├── data_exporter.py             # Statement CSV exporter
-├── reexport_csvs.py             # Parallel batch re-export from on-disk annual-report PDFs
-├── company_metrics.py           # First-block wide table + statement-quality & subsidy flags
-├── preprocess.py                # Field audit, missingness log, IQR & scaling
-├── industry_groups.py           # CSRC sector mapping (PDF folders or sector_map.csv)
-├── sector_extractor.py          # Automated CSRC 19-sector extractor from annual-report PDFs
-├── stat_tests.py                # Pure-NumPy Mann-Whitney U & Bootstrap 95% CI tests
-├── industry_portrait.py         # Working-capital & accruals portraits + robustness + tests
-├── dupont_pca.py                # Industry DuPont decomposition + NumPy SVD PCA
-├── cash_gap_model.py            # Leak-free in-fold CV cash-gap baseline + SHAP
-├── report_card.py               # Firm-level four-section report cards & 7 red flags
-├── report_charts.py             # Tearsheet & cross-section figure renderer
-├── showcase_charts.py           # English showcase figure generator (docs/assets/)
+├── run_demo.py                  # Zero-crawl reproducible 25s demo on sample_data/
 ├── warehouse_builder.py         # DuckDB + Parquet Star-Schema builder & web data exporter
-├── sql/                         # 5 production SQL models (Star Schema, benchmarks, window ranks, QA)
+├── Dockerfile                   # Multi-stage build (Node 22 UI + lean Python 3.11 FastAPI)
+├── docker-compose.yml           # One-command containerized workbench + live PDF upload API
+├── sql/                         # 5 production DuckDB SQL models (Star Schema, benchmarks, QA)
 ├── web/                         # TypeScript + React + Vite + ECharts + SQLite WASM live workbench
-├── run_demo.py                  # Zero-crawl reproducible demo on sample_data/
+├── docs/                        # English showcase charts (assets/), data dictionary & sub-reports
+│   ├── assets/                  # 4 committed English publication PNGs
+│   ├── reports/                 # Per-stage markdown audit logs (preprocess, industry, DuPont, model, cards)
+│   └── company_metrics_dictionary.md
+├── experiments/                 # Archived early cash-flow ML/DL control experiments (RF, MLP, SHAP)
+├── scripts/                     # One-off ops utilities (smoke_test, retry_backup_pdfs, csv_to_pdf)
 ├── sample_data/                 # Bundled 12-firm pure-NEEQ CSVs + sector_map.csv
-├── docs/assets/                 # Committed English showcase charts
-├── tests/                       # 19 unit-test modules (113 tests in GitHub Actions CI)
+├── tests/                       # 20 unit & integration test modules (118 tests in CI)
+├── .github/workflows/           # 3-job CI (unittest + web-build + docker-smoke) & Pages deploy
 ├── ANALYSIS_REPORT.en.md        # Full English analytical report
 ├── ANALYSIS_REPORT.md           # Full Chinese analytical report
-├── company_metrics_dictionary.md
-├── ROADMAP.md                   # Roadmap & completed milestones
-└── .github/workflows/           # CI tests (Python + DuckDB + Web) & GitHub Pages deploy
+├── CHANGELOG.md / ROADMAP.md
+└── [Core pipeline modules]      # neeq_crawler.py, cninfo_api.py, database.py, pdf_parser.py,
+                                 # sector_extractor.py, reexport_csvs.py, company_metrics.py,
+                                 # preprocess.py, stat_tests.py, industry_portrait.py, dupont_pca.py,
+                                 # cash_gap_model.py, report_card.py, report_charts.py, showcase_charts.py
 ```
-
-*Legacy / utility scripts kept for reproducibility: `financial_analysis.py`, `cashflow_features.py`, `ml_financial_health.py`, `ml_evaluation.py`, `shap_analysis.py`, `dl_financial_health.py`, `csv_to_pdf.py`, `retry_backup_pdfs.py`, `smoke_test.py`.*
 
 ---
 

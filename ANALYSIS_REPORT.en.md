@@ -1,6 +1,6 @@
 # NEEQ Annual-Report Financial Analysis (FY2025 Full Pure-NEEQ Cross-Section)
 
-> **Chinese full write-up:** [`ANALYSIS_REPORT.md`](ANALYSIS_REPORT.md) · **Metric formulas:** [`company_metrics_dictionary.md`](company_metrics_dictionary.md) · **Roadmap:** [`ROADMAP.md`](ROADMAP.md)
+> **Chinese full write-up:** [`ANALYSIS_REPORT.md`](ANALYSIS_REPORT.md) · **Metric formulas:** [`docs/company_metrics_dictionary.md`](docs/company_metrics_dictionary.md) · **Roadmap:** [`ROADMAP.md`](ROADMAP.md)
 
 This report analyzes **865 pure-NEEQ companies** (FY2025 annual reports, stock codes `43xxxx`/`83xxxx`/`87xxxx`, revenue ≥ ¥100,000) extracted from the complete 927-filing local pure-NEEQ archive (`output/analysis/_csv_neeq_v4`). Following the **v0.4.0 Axis 1 parser & coverage upgrade**, net-profit coverage rose from **64.1% → 99.3%** (`859/865`), operating cash flow coverage rose from **79.0% → 98.7%** (`854/865`), and official CSRC industry classification rose from **74.9% → 98.4%** (`851/865` resolved directly from annual-report PDFs).
 

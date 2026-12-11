@@ -5,6 +5,17 @@ All notable changes follow Semantic Versioning and Keep a Changelog.
 
 ## [Unreleased]
 
+## [v0.6.1] - 2026-12-11
+
+仓库目录整洁重构：在不破坏任何核心流水线入口与 118 项单测的前提下，将 15 个非主入口文件按职责归档，显著降低根目录噪音。  
+Repository layout cleanup: organized 15 secondary scripts and sub-reports into semantic folders (`experiments/`, `scripts/`, `docs/reports/`) with zero breaking changes across all 118 unit tests and Docker builds.
+
+### Changed / 变更
+
+- 早期现金流 ML/DL 对照实验脚本（`cashflow_features.py`、`ml_financial_health.py`、`ml_evaluation.py`、`shap_analysis.py`、`dl_financial_health.py`）迁入 `experiments/` 并补充说明文档 / Moved early cash-flow ML/DL control experiments into `experiments/` with `experiments/README.md`
+- 辅助运维工具（`smoke_test.py`、`retry_backup_pdfs.py`、`csv_to_pdf.py`）迁入 `scripts/` 并补充说明文档 / Moved operational helper scripts into `scripts/` with `scripts/README.md`
+- 分节底稿与指标字典（`preprocess.md`、`industry_portrait.md`、`dupont_pca.md`、`cash_gap_model.md`、`company_report_cards.md`、`company_metrics_dictionary.md`、`ANALYSIS_README.md`）统一收拢至 `docs/` 与 `docs/reports/`，同步更新全部相对链接与 `.dockerignore` / Consolidated sub-reports and data dictionary under `docs/` and `docs/reports/`, updated all cross-links and `.dockerignore`
+
 ## [v0.6.0] - 2026-12-11
 
 新增可选 **FastAPI + Docker 实时年报 PDF 上传解析微服务**并与前端工作台无缝打通：一条 `docker compose up --build` 命令即可在本地启动“交互式前端 + 任意新三板年报 PDF 实时三表提取、CSRC 行业识别、7 项红旗审计与现金缺口风险评分”完整容器服务；纯静态 GitHub Pages 端无后端时优雅降级并提供离线示例预览。  

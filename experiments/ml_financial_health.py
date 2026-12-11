@@ -31,13 +31,19 @@ import matplotlib
 import glob
 import os
 import re
+import sys
 import warnings
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import StratifiedKFold, train_test_split, cross_val_predict
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import classification_report, confusion_matrix, accuracy_score
 
-from cashflow_features import FEATURE_COLS_MODEL, labeled_cashflow_frame
+from experiments.cashflow_features import FEATURE_COLS_MODEL, labeled_cashflow_frame
 
 warnings.filterwarnings('ignore')
 
@@ -48,8 +54,8 @@ warnings.filterwarnings('ignore')
 matplotlib.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei', 'DejaVu Sans']
 matplotlib.rcParams['axes.unicode_minus'] = False
 
-CSV_DIR = os.path.join(os.path.dirname(__file__), 'output', 'csv')
-OUTPUT_DIR = os.path.join(os.path.dirname(__file__), 'output', 'analysis')
+CSV_DIR = os.path.join(REPO_ROOT, 'output', 'csv')
+OUTPUT_DIR = os.path.join(REPO_ROOT, 'output', 'analysis')
 
 
 def main():

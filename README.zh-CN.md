@@ -1,7 +1,7 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml/badge.svg" alt="pages"></a>
-  <img src="https://img.shields.io/badge/Version-0.6.0-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.6.1-blue?logo=git&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/DuckDB-SQL%20%2B%20Parquet-FFF000?logo=duckdb&logoColor=black" alt="DuckDB">
   <img src="https://img.shields.io/badge/FastAPI-Docker-009688?logo=fastapi&logoColor=white" alt="FastAPI">
@@ -142,7 +142,7 @@ pdfplumber（文本层）→ PyMuPDF（备用文本）→ RapidOCR（页面截�
 
 ## 分析与模型
 
-完整报告：[`ANALYSIS_REPORT.md`](ANALYSIS_REPORT.md)（英文版：[`ANALYSIS_REPORT.en.md`](ANALYSIS_REPORT.en.md)）。指标公式：[`company_metrics_dictionary.md`](company_metrics_dictionary.md)。后续方向：[`ROADMAP.md`](ROADMAP.md)。
+完整报告：[`ANALYSIS_REPORT.md`](ANALYSIS_REPORT.md)（英文版：[`ANALYSIS_REPORT.en.md`](ANALYSIS_REPORT.en.md)）。指标公式：[`docs/company_metrics_dictionary.md`](docs/company_metrics_dictionary.md)。后续方向：[`ROADMAP.md`](ROADMAP.md)。
 
 v0.4.0 已完成全量 **927 份纯新三板 2025 年报**并行重导出（0 异常，849 家三表齐全 = 91.6%，严格排除创业板/北交所），有效营收（≥ 10 万元）样本达 **865 家**（较 v0.3 扩容 4.4×），官方证监会行业自动识别率达 **98.4%**（`sector_extractor.py`）。
 
@@ -164,73 +164,50 @@ python cash_gap_model.py          # 无泄漏折内 CV 现金缺口分类（n=84
 python report_card.py             # 公司四段报告卡 + 七项红旗 + 一页纸截面图
 python showcase_charts.py         # 生成 docs/assets/ 英文展示图
 python chart_catalog.py           # 按四问归类现有图（默认：行业图 + 4 家例卡）
-python financial_analysis.py --csv-dir output/analysis/_csv_255
-python ml_financial_health.py     # 对照：OCF>0 且现金净增加>0
-python ml_evaluation.py
-python shap_analysis.py
-python dl_financial_health.py     # 附录 MLP
-python csv_to_pdf.py
+python warehouse_builder.py       # 构建 DuckDB + Parquet 星型数仓并导出前端数据包
+python experiments/ml_financial_health.py  # 早期对照实验：OCF>0 且现金净增加>0
+python experiments/dl_financial_health.py  # 早期附录 MLP
+python scripts/csv_to_pdf.py               # 工具：CSV 渲染为可打印财报 HTML/PDF
 ```
 
-`company_metrics.py` 做报表质量标记（勾稽、毛利口径、负权益、存货 0 vs 缺失、DSO/DIO 帽）。`preprocess.py` 按竞赛顺序做字段体检、缺失机制、IQR 计数和 1%/99% 缩尾对照，PDF/CSV 原件不动。行业画像和杜邦跟同一套口径，但不套八步顺序：分问题完整个案、中位数带 n、IQR / 730 天 / 缩尾稳健对照。`financial_analysis.py` 默认读 `_csv_255`，营收低于 10 万元是样本筛选，毛利率图截到 [-50%, 80%]。图用新文件名（`financial_analysis_clean.png`），避免 Windows 资源管理器仍显示旧的创建时间。
+`company_metrics.py` 做报表质量标记（勾稽、毛利口径、负权益、存货 0 vs 缺失、DSO/DIO 帽）。`preprocess.py` 按竞赛顺序做字段体检、缺失机制、IQR 计数和 1%/99% 缩尾对照，PDF/CSV 原件不动。行业画像和杜邦跟同一套口径，但不套八步顺序：分问题完整个案、中位数带 n、IQR / 730 天 / 缩尾稳健对照。
 
-旧脚本仍用 **OCF>0 且现金净增加>0** 加现金流科目（542 家，5 折 ROC-AUC ≈ 0.62）。那是对照实验，不是信用评级。
+早期对照脚本已归档在 [`experiments/`](experiments/)（`OCF>0 且现金净增加>0`，542 家，仅作方法对照，不是信用评级）。
 
-`output/analysis/` 已 gitignore。仓库里的文字底稿：`preprocess.md`、`industry_portrait.md`、`dupont_pca.md`、`cash_gap_model.md`、`company_report_cards.md`、`ROADMAP.md`。
+`output/analysis/` 已 gitignore。各阶段文字底稿已统一收拢至 [`docs/reports/`](docs/reports/)（`preprocess.md`、`industry_portrait.md`、`dupont_pca.md`、`cash_gap_model.md`、`company_report_cards.md`）。
 
 ## 目录
 
-```
+```text
 neeq-financial-data-pipeline/
-├── main.py
-├── neeq_crawler.py
-├── cninfo_api.py
-├── database.py
-├── pdf_parser.py
-├── data_exporter.py
-├── reexport_csvs.py
-├── financial_analysis.py
-├── company_metrics.py
-├── company_metrics_dictionary.md
-├── preprocess.py
-├── preprocess.md
-├── industry_groups.py
-├── industry_portrait.py
-├── industry_portrait.md
-├── dupont_pca.py
-├── dupont_pca.md
-├── cash_gap_model.py
-├── cash_gap_model.md
-├── report_card.py
-├── report_charts.py
-├── chart_catalog.py
-├── chart_theme.py
-├── company_report_cards.md
-├── ANALYSIS_REPORT.md
-├── ANALYSIS_README.md
-├── ROADMAP.md
-├── ml_financial_health.py
-├── ml_evaluation.py
-├── shap_analysis.py
-├── dl_financial_health.py
-├── csv_to_pdf.py
-├── retry_backup_pdfs.py
-├── smoke_test.py
-├── config.py
-├── tests/
-├── .github/workflows/test.yml
-├── requirements.txt
-├── README.md
-└── README.zh-CN.md
+├── api_server.py                # 可选 FastAPI 实时年报 PDF 上传解析与打分服务
+├── main.py                      # 采集与解析 CLI 入口
+├── run_demo.py                  # 12 家纯新三板零爬虫一键 Demo
+├── warehouse_builder.py         # DuckDB + Parquet 星型数仓构建与前端数据导出
+├── Dockerfile / docker-compose.yml  # 一键容器部署（前端 + 实时 PDF 解析 API）
+├── sql/                         # 5 份生产级 DuckDB SQL 模型与数据质量断言
+├── web/                         # TypeScript + React + ECharts + SQLite WASM 在线工作台
+├── docs/                        # 英文展示图 (assets/)、指标字典与分节底稿 (reports/)
+├── experiments/                 # 早期现金流 ML/DL 对照实验（RF / SHAP / MLP）
+├── scripts/                     # 维护与辅助脚本（smoke_test / retry_backup_pdfs / csv_to_pdf）
+├── sample_data/                 # 内置 12 家纯新三板样本 CSV + sector_map.csv
+├── tests/                       # 20 份单元与集成测试（118 项单测）
+├── .github/workflows/           # 三作业 CI（单测 + 前端构建 + Docker 实测）与 Pages 部署
+├── ANALYSIS_REPORT.md / ANALYSIS_REPORT.en.md
+├── README.md / README.zh-CN.md / CHANGELOG.md / ROADMAP.md
+└── [核心流水线模块]             # neeq_crawler.py, cninfo_api.py, database.py, pdf_parser.py,
+                                 # sector_extractor.py, reexport_csvs.py, company_metrics.py,
+                                 # preprocess.py, stat_tests.py, industry_portrait.py, dupont_pca.py,
+                                 # cash_gap_model.py, report_card.py, report_charts.py, showcase_charts.py
 ```
 
-CSV 列为「项目 + 两列金额」（期末/期初或本期/上期）。产物在 `output/`（已 gitignore）：`crawl_state.db`、`pdf/`、`csv/`、`analysis/`、`log/`。
+CSV 列为「项目 + 两列金额」（期末/期初或本期/上期）。产物在 `output/`（已 gitignore）：`crawl_state.db`、`pdf/`、`csv/`、`analysis/`、`warehouse/`、`log/`。
 
 ```bash
-python -m unittest discover -s tests
+python -m unittest discover -s tests -v
 ```
 
-CI 在 Python 3.11 上跑同一命令（含 `matplotlib` 与 `scikit-learn`，不安 `torch`）。
+CI 每次 PR 同步运行 118 项 Python/DuckDB/FastAPI 单测、TypeScript/Vite 构建及 Docker 多阶段构建实测。
 
 ## 数据源
 
