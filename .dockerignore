@@ -9,6 +9,8 @@ __pycache__/
 output/
 tests/
 docs/
+experiments/
+scripts/
 ANALYSIS_PLAN.md
 web/node_modules/
 web/dist/

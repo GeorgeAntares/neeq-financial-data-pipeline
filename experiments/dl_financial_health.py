@@ -20,7 +20,12 @@ of company financial health, compared against the Random Forest baseline.
 
 import copy
 import os
+import sys
 import warnings
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
 
 import matplotlib
 import matplotlib.pyplot as plt
@@ -33,7 +38,7 @@ from sklearn.metrics import (
     confusion_matrix,
     roc_curve,
 )
-from cashflow_features import FEATURE_COLS_MODEL, labeled_cashflow_frame, split_and_scale
+from experiments.cashflow_features import FEATURE_COLS_MODEL, labeled_cashflow_frame, split_and_scale
 
 warnings.filterwarnings('ignore')
 
@@ -44,8 +49,8 @@ warnings.filterwarnings('ignore')
 matplotlib.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei', 'DejaVu Sans']
 matplotlib.rcParams['axes.unicode_minus'] = False
 
-CSV_DIR = os.path.join(os.path.dirname(__file__), 'output', 'csv')
-OUTPUT_DIR = os.path.join(os.path.dirname(__file__), 'output', 'analysis')
+CSV_DIR = os.path.join(REPO_ROOT, 'output', 'csv')
+OUTPUT_DIR = os.path.join(REPO_ROOT, 'output', 'analysis')
 SEED = 42
 
 

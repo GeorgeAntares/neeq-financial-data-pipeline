@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from cashflow_features import extract_features, labeled_cashflow_frame, split_and_scale
+from experiments.cashflow_features import extract_features, labeled_cashflow_frame, split_and_scale
 
 
 class CashflowFeaturesTest(unittest.TestCase):
@@ -35,10 +35,10 @@ class CashflowFeaturesTest(unittest.TestCase):
             'dupont_pca.py',
             'cash_gap_model.py',
             'preprocess.py',
-            'ml_financial_health.py',
-            'ml_evaluation.py',
-            'shap_analysis.py',
-            'dl_financial_health.py',
+            'experiments/ml_financial_health.py',
+            'experiments/ml_evaluation.py',
+            'experiments/shap_analysis.py',
+            'experiments/dl_financial_health.py',
         ):
             text = (root / name).read_text(encoding='utf-8')
             with self.subTest(name=name):
@@ -63,12 +63,12 @@ class DlSplitScaleTest(unittest.TestCase):
 
     def test_dl_early_stopping_deepcopies_state_dict(self):
         root = Path(__file__).resolve().parents[1]
-        text = (root / 'dl_financial_health.py').read_text(encoding='utf-8')
+        text = (root / 'experiments' / 'dl_financial_health.py').read_text(encoding='utf-8')
         self.assertIn('copy.deepcopy(model.state_dict())', text)
 
     def test_ml_cv_does_not_leak_holdout_scaler(self):
         root = Path(__file__).resolve().parents[1]
-        text = (root / 'ml_financial_health.py').read_text(encoding='utf-8')
+        text = (root / 'experiments' / 'ml_financial_health.py').read_text(encoding='utf-8')
         self.assertNotIn('X_all_scaled = scaler.transform(X)', text)
 
 

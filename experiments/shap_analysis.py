@@ -19,8 +19,14 @@ outputs feature importance ranking, directional impact, and business-level insig
 
 import os
 import re
+import sys
 import glob
 import warnings
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -28,7 +34,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from sklearn.ensemble import RandomForestClassifier
 
-from cashflow_features import FEATURE_COLS_MODEL, labeled_cashflow_frame
+from experiments.cashflow_features import FEATURE_COLS_MODEL, labeled_cashflow_frame
 
 warnings.filterwarnings('ignore')
 
@@ -39,8 +45,8 @@ warnings.filterwarnings('ignore')
 matplotlib.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei', 'DejaVu Sans']
 matplotlib.rcParams['axes.unicode_minus'] = False
 
-CSV_DIR = os.path.join(os.path.dirname(__file__), 'output', 'csv')
-OUTPUT_DIR = os.path.join(os.path.dirname(__file__), 'output', 'analysis')
+CSV_DIR = os.path.join(REPO_ROOT, 'output', 'csv')
+OUTPUT_DIR = os.path.join(REPO_ROOT, 'output', 'analysis')
 
 # 财务知识解读库 / Financial-knowledge interpretation library
 FINANCE_KNOWLEDGE = {

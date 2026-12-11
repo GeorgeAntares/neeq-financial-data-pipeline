@@ -1,6 +1,6 @@
 # NEEQ 年报分析报告 / NEEQ Annual-Report Analysis (v0.4.0 全量纯新三板版)
 
-> **English full report:** [`ANALYSIS_REPORT.en.md`](ANALYSIS_REPORT.en.md) · **指标字典：** [`company_metrics_dictionary.md`](company_metrics_dictionary.md) · **后续规划：** [`ROADMAP.md`](ROADMAP.md)
+> **English full report:** [`ANALYSIS_REPORT.en.md`](ANALYSIS_REPORT.en.md) · **指标字典：** [`docs/company_metrics_dictionary.md`](docs/company_metrics_dictionary.md) · **后续规划：** [`ROADMAP.md`](ROADMAP.md)
 
 本报告基于 **v0.4.0 轴 1（修截断 + 扩样本 + 自动行业识别）** 升级后的全量本地纯新三板归档（**927 份纯新三板 2025 年报 PDF**，代码严格限定 `43`/`83`/`87`，零创业板/北交所混入），经新解析器 6 进程并行重导出至 `output/analysis/_csv_neeq_v4`（**0 异常，849 家三表齐全 = 91.6%**）。只读每个文件的第一张合并报表，有效营收（≥ 10 万元）样本达 **865 家**（较 v0.3 的 195 家混杂样本扩容 **4.4 倍**）。
 
@@ -24,7 +24,7 @@ python report_card.py --metrics output/analysis/company_metrics.csv --pdf-dir ou
 python showcase_charts.py
 ```
 
-分节底稿：[`preprocess.md`](preprocess.md)、[`industry_portrait.md`](industry_portrait.md)、[`dupont_pca.md`](dupont_pca.md)、[`cash_gap_model.md`](cash_gap_model.md)、[`company_report_cards.md`](company_report_cards.md)。
+分节底稿：[`docs/reports/preprocess.md`](docs/reports/preprocess.md)、[`docs/reports/industry_portrait.md`](docs/reports/industry_portrait.md)、[`docs/reports/dupont_pca.md`](docs/reports/dupont_pca.md)、[`docs/reports/cash_gap_model.md`](docs/reports/cash_gap_model.md)、[`docs/reports/company_report_cards.md`](docs/reports/company_report_cards.md)。
 
 ---
 

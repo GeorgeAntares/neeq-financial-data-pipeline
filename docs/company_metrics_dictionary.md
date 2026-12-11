@@ -19,7 +19,7 @@
 | **报表质量** | 资产负债表勾稽、毛利只认营业成本、负权益冻结 ROE/乘数、存货 0 与缺失分开、净利润截断 vs 无表、DSO/DIO 异常帽 | 不是再丢掉一批公司，而是打标记、无效比率记 NaN |
 | 统计稳健 | `*_w` 为 1% / 99% 分位截尾，给画像和模型用 | 核对单家公司看无 `_w` 的原始列 |
 
-竞赛八步（备份、体检、缺失标记、按机制处理缺失、IQR/缩尾、去重、无量纲化、处理前后图）由 `preprocess.py` 落在宽表副本上，日志见 `preprocess.md`。本文件的「清洗」仍指第三层报表质量；营收门槛是第二层。
+竞赛八步（备份、体检、缺失标记、按机制处理缺失、IQR/缩尾、去重、无量纲化、处理前后图）由 `preprocess.py` 落在宽表副本上，日志见 [`reports/preprocess.md`](reports/preprocess.md)。本文件的「清洗」仍指第三层报表质量；营收门槛是第二层。
 
 ## 报表质量规则
 
@@ -165,4 +165,4 @@
 - 现金流量表同样可能缺「经营活动产生的现金流量净额」。
 - 单期年报：同比来自表内上期列，不是多年面板。没有三年毛利率/净利率稳定性，也没有审计意见。
 - PDF 集合里可能混入非新三板代码；本表不按板块过滤。
-- 公司报告卡：`python report_card.py`，底稿 `company_report_cards.md`，单家文件在 `output/analysis/report_cards/`。
+- 公司报告卡：`python report_card.py`，底稿 [`reports/company_report_cards.md`](reports/company_report_cards.md)，单家文件在 `output/analysis/report_cards/`。

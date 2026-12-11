@@ -1,9 +1,14 @@
 """Shared cash-flow feature extraction for analysis / ML / DL scripts."""
 import glob
 import os
+import sys
 
 import numpy as np
 import pandas as pd
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
 
 from financial_analysis import to_numeric_safe
 

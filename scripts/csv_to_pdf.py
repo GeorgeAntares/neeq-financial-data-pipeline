@@ -5,10 +5,16 @@ CSV 转财报格式 HTML/PDF
 """
 
 import os
+import sys
 import csv
 import re
 import glob
 import webbrowser
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
 from config import OUTPUT_DIR
 
 

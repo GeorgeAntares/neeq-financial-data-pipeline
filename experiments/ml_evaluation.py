@@ -14,8 +14,14 @@ accuracy number with robust, variance-aware estimates.
 """
 
 import os
+import sys
 import glob
 import warnings
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -27,7 +33,7 @@ from sklearn.metrics import (accuracy_score, precision_score, recall_score,
                              f1_score, roc_auc_score, roc_curve,
                              precision_recall_curve, average_precision_score)
 
-from cashflow_features import FEATURE_COLS_MODEL, labeled_cashflow_frame
+from experiments.cashflow_features import FEATURE_COLS_MODEL, labeled_cashflow_frame
 
 warnings.filterwarnings('ignore')
 
@@ -38,8 +44,8 @@ warnings.filterwarnings('ignore')
 matplotlib.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei', 'DejaVu Sans']
 matplotlib.rcParams['axes.unicode_minus'] = False
 
-CSV_DIR = os.path.join(os.path.dirname(__file__), 'output', 'csv')
-OUTPUT_DIR = os.path.join(os.path.dirname(__file__), 'output', 'analysis')
+CSV_DIR = os.path.join(REPO_ROOT, 'output', 'csv')
+OUTPUT_DIR = os.path.join(REPO_ROOT, 'output', 'analysis')
 
 N_SPLITS = 5
 RANDOM_STATE = 42

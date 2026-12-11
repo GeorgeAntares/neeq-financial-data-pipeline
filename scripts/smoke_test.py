@@ -10,6 +10,10 @@ import tempfile
 from datetime import date, timedelta
 from pathlib import Path
 
+REPO_ROOT = str(Path(__file__).resolve().parents[1])
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
 # --- 1. 导入检查：所有核心模块能否正常加载 ---
 print("1/5  检查模块导入...")
 try:
