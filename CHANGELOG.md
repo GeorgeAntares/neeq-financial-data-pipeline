@@ -5,6 +5,18 @@ All notable changes follow Semantic Versioning and Keep a Changelog.
 
 ## [Unreleased]
 
+## [v0.5.0] - 2026-12-11
+
+全栈数据工程与在线研究工作台升级（Python + DuckDB/SQL/Parquet + TypeScript/React/ECharts/SQLite WASM）：构建星型分析数仓与原生 `.sql` 模型，并上线零后端、支持中英文切换的 GitHub Pages 在线研究终端（覆盖全部 865 家纯新三板公司、动态一页纸 Tearsheet、非参数统计实验室、去泄漏风险模拟器与浏览器内 WASM SQL 工作台）。  
+Full-stack analytics warehouse & live interactive workbench release: added DuckDB + Parquet Star-Schema SQL models (`sql/`), automated SQL data-quality assertions, and a bilingual TypeScript/React/ECharts/SQLite-WASM research terminal auto-deployed to GitHub Pages.
+
+### Added / 新增
+
+- `sql/` & `warehouse_builder.py`：新增 5 份原生 DuckDB SQL 模型（`01_star_schema.sql`、`02_mart_sector_benchmarks.sql`、`03_mart_peer_percentiles.sql`、`04_mart_red_flag_audit.sql`、`05_audit_data_quality.sql`），物化 ZSTD 压缩 Parquet 星型数仓、计算行业窗口函数分位数（`PERCENT_RANK` / `NTILE`），并导出前端静态数据包与单文件 Parquet（`179 KB`） / 5 production DuckDB SQL models + columnar Parquet exporter & web bundle generator
+- `web/`：新增 TypeScript + React 19 + Vite + Tailwind CSS + ECharts + `sql.js`（SQLite WASM）在线交互式研究工作台，包含 5 大核心视图：市场总览（可点击下钻 CSRC 19 门类）、865 家筛选器与交互式一页纸 Tearsheet、四口径非参数统计与杜邦/PCA 实验室、精确复现 sklearn 管道的现金缺口 What-If 模拟器、以及支持 CTE 与窗口函数的零后端浏览器内 SQL Playground / Bilingual interactive research workbench with 5 views including an in-browser WASM SQL warehouse and exact client-side sklearn L2 Logit What-If simulator
+- `tests/test_warehouse.py`：新增 3 项 DuckDB 数仓、SQL 质量断言与数据包防回归单测（总计 **113 项 Python/SQL 单测**） / 3 new DuckDB warehouse & bundle integrity unit tests (113 total Python/SQL tests)
+- `.github/workflows/test.yml` & `.github/workflows/pages.yml`：CI 升级为双作业（Python/DuckDB 单测 + TypeScript 严格类型检查与 Vite 构建），并配置推送到 `main` 自动部署 GitHub Pages / Dual-job CI (Python + DuckDB tests & TypeScript/Vite build) plus automated GitHub Pages deployment
+
 ## [v0.4.0] - 2026-12-10
 
 轴 1 深度升级（修利润表截断 + 扩至全量纯新三板样本 + 自动证监会行业识别 + 非参数统计检验 + 政府补助审计）：有效样本从 195 家混杂样本扩容 4.4 倍至 **865 家纯新三板公司**，净利润覆盖率从 **64.1% → 99.3%**，OCF 从 **79.0% → 98.7%**，官方证监会行业覆盖率从 **74.9% → 98.4%**，无泄漏现金缺口模型 RF 5 折 ROC-AUC 从 `0.336` 跃升至 **`0.638 ± 0.046`**。  

@@ -27,3 +27,8 @@ env/
 # 系统文件
 .DS_Store
 Thumbs.db
+
+# 前端构建产物与依赖（保留 web/public/data/ 供 GitHub Pages 静态部署）
+web/node_modules/
+web/dist/
+web/public/wasm/

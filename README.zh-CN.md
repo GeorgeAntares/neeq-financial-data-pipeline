@@ -1,20 +1,24 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
-  <img src="https://img.shields.io/badge/Version-0.4.0-blue?logo=git&logoColor=white" alt="Version">
-  <img src="https://img.shields.io/badge/Python-3.9+-blue?logo=python&logoColor=white" alt="Python">
+  <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml/badge.svg" alt="pages"></a>
+  <img src="https://img.shields.io/badge/Version-0.5.0-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/DuckDB-SQL%20%2B%20Parquet-FFF000?logo=duckdb&logoColor=black" alt="DuckDB">
+  <img src="https://img.shields.io/badge/TypeScript-React%20%2B%20WASM-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
 </p>
 
-<h1 align="center">NEEQ 财报数据采集与分析流水线</h1>
+<h1 align="center">NEEQ 财报数据工程、SQL 数仓与交互式研究工作台</h1>
 
 <p align="center">
+  <a href="https://georgeantares.github.io/neeq-financial-data-pipeline/"><strong>🚀 在线交互式研究工作台（865 家纯新三板 · 浏览器内 SQL WASM）</strong></a> ·
   <a href="README.md">English</a> | <strong>简体中文</strong> ·
   <a href="ANALYSIS_REPORT.en.md">English Report</a> |
   <a href="ANALYSIS_REPORT.md"><strong>中文分析报告</strong></a>
 </p>
 
 <p align="center">
-从全国股转系统（可选巨潮资讯网）抓取年报 PDF，解析三大财务报表，导出 CSV，并做公司级财务分析。
+全栈新三板（NEEQ）财报数据采集、三级 PDF 解析、<strong>DuckDB + Parquet 星型 SQL 数仓</strong>、非参数统计检验、去泄漏风险预警模型，以及托管在 GitHub Pages 的 <strong>TypeScript + React + ECharts + SQLite WASM</strong> 零后端在线研究工作台。
 </p>
 
 ## 功能
@@ -25,7 +29,9 @@
 - 三级 PDF 解析：pdfplumber → PyMuPDF → RapidOCR
 - 文本层起始页定位（跳过管理层分析 / 审计封面，丢掉附注列）
 - 导出合并资产负债表、利润表、现金流量表 CSV
-- 公司级指标、三类行业画像、杜邦 / PCA、公司一页纸报告卡、以及「利润为正且 OCF 为负」分类
+- 公司级指标、证监会 19 门类自动识别（98.4%）、非参数 Mann-Whitney U + Bootstrap 95% CI 检验、7 项红旗审计（含政府补助依赖）、杜邦 / PCA、公司一页纸报告卡及去泄漏现金缺口模型
+- **DuckDB + Parquet 星型 SQL 数仓**（`sql/01_star_schema.sql` ~ `05_audit_data_quality.sql` + `warehouse_builder.py`）：CTE、窗口函数（`PERCENT_RANK` / `NTILE`）与 SQL 自动化数据质量断言
+- **在线交互式工作台（`web/` → GitHub Pages）**：865 家公司筛选与动态一页纸 Tearsheet、四口径稳健性实验室、可拖动滑块的现金缺口 What-If 模拟器、支持直接写 SQL 的浏览器端 WASM 查询引擎，以及中英文一键切换与 Parquet 直接下载
 
 默认数据源是 **NEEQ**。巨潮请加 `--source cninfo`。
 
