@@ -22,6 +22,8 @@ import os
 import re
 import tempfile
 import time
+import uuid
+from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -35,9 +37,11 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from ai_intelligence import find_similar_peers_runtime
 from company_metrics import build_company_metrics, detect_financial_institution, market_from_code
 from industry_groups import classify_folder
 from pdf_parser import PDFParser
+from rag_copilot import bm25_retrieve, chunk_pdf_pages, run_grounded_copilot
 from sector_extractor import extract_sector_from_pdf
 from statement_adapters import (
     fetch_sec_edgar_statements,
@@ -50,9 +54,21 @@ ROOT_DIR = Path(__file__).resolve().parent
 BUNDLE_PATH = ROOT_DIR / "web" / "public" / "data" / "neeq_workbench.json"
 WEB_DIST_DIR = ROOT_DIR / "web" / "dist"
 
-API_VERSION = "0.7.0"
+API_VERSION = "0.8.0"
 MAX_UPLOAD_MB = int(os.getenv("NEEQ_MAX_UPLOAD_MB", "50"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+
+# Bounded in-memory LRU cache of recently uploaded PDF RAG indexes (max 16 sessions)
+_RAG_SESSIONS: OrderedDict[str, dict[str, Any]] = OrderedDict()
+_MAX_RAG_SESSIONS = 16
+
+
+def _store_rag_session(rag_data: dict[str, Any]) -> str:
+    sid = uuid.uuid4().hex[:12]
+    _RAG_SESSIONS[sid] = rag_data
+    while len(_RAG_SESSIONS) > _MAX_RAG_SESSIONS:
+        _RAG_SESSIONS.popitem(last=False)
+    return sid
 
 STATEMENT_FILE_LABELS = {
     "balance_sheet": "合并资产负债表",
@@ -149,7 +165,28 @@ class AnalyzePdfResponse(BaseModel):
     riskPrediction: RiskPrediction | None
     industryMedian: dict[str, Any] | None
     dupontPeer: dict[str, Any] | None
+    similarPeers: list[dict[str, Any]] = Field(default_factory=list)
+    ragSummary: dict[str, Any] | None = None
     warnings: list[str]
+
+
+class CopilotRequest(BaseModel):
+    stockCode: str | None = Field(default=None, description="Stock code from the 865-firm corpus")
+    firm: dict[str, Any] | None = Field(default=None, description="Custom firm metrics dict (from uploaded PDF/Excel/SEC)")
+    question: str = Field(default="Generate a concise financial audit and risk memo.")
+    lang: str = Field(default="en", pattern="^(en|zh)$")
+    currency: str = Field(default="CNY")
+    ragSessionId: str | None = Field(default=None, description="Session ID from uploaded PDF RAG index")
+    provider: str = Field(default="deterministic", description="deterministic | openai_compatible | gemini | ollama")
+    apiKey: str = Field(default="", description="Optional BYOK API key (never logged or persisted)")
+    baseUrl: str | None = Field(default=None, description="Optional OpenAI-compatible base URL")
+    model: str | None = Field(default=None, description="Optional model identifier")
+
+
+class RagSearchRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=300)
+    ragSessionId: str | None = None
+    topK: int = Field(default=5, ge=1, le=12)
 
 
 # ---------------------------------------------------------------------------
@@ -381,6 +418,7 @@ def evaluate_parsed_statements(
     standard: str = "CAS",
     unit_label: str = "元",
     unit_multiplier: float = 1.0,
+    rag_summary: dict[str, Any] | None = None,
     warnings: list[str] | None = None,
 ) -> AnalyzePdfResponse:
     """Run company_metrics, financial-institution check, and risk scoring on 3 statements."""
@@ -456,6 +494,7 @@ def evaluate_parsed_statements(
     bundle = load_workbench_bundle()
     ind_med = next((m for m in bundle.get("industryMedians", []) if m.get("industry") == ind_zh), None)
     dup_peer = next((d for d in bundle.get("dupont", {}).get("industry", []) if d.get("industry") == ind_zh), None)
+    sim_peers = find_similar_peers_runtime(firm_dict, bundle.get("firms", []), top_k=5)
 
     elapsed_ms = int((time.perf_counter() - t0) * 1000)
     return AnalyzePdfResponse(
@@ -484,6 +523,8 @@ def evaluate_parsed_statements(
         riskPrediction=risk,
         industryMedian=ind_med,
         dupontPeer=dup_peer,
+        similarPeers=sim_peers,
+        ragSummary=rag_summary,
         warnings=warnings,
     )
 
@@ -506,6 +547,21 @@ def analyze_pdf_sync(pdf_path: Path, filename: str) -> AnalyzePdfResponse:
 
     parser = PDFParser()
     parsed = parser.parse_pdf(str(pdf_path), normalize_units=True)
+
+    rag_summary = None
+    try:
+        rag_idx = chunk_pdf_pages(pdf_path, max_pages=160, chunk_chars=620)
+        if rag_idx["nChunks"] > 0:
+            sid = _store_rag_session(rag_idx)
+            rag_summary = {
+                "ragSessionId": sid,
+                "nPagesIndexed": rag_idx["nPagesIndexed"],
+                "nChunks": rag_idx["nChunks"],
+                "auditOpinion": rag_idx["auditOpinion"],
+                "riskSignals": rag_idx["riskSignals"],
+            }
+    except Exception:
+        pass
 
     # Pick detected unit/currency metadata from income_statement (or first extracted statement)
     ref_df = parsed.get("income_statement")
@@ -533,6 +589,7 @@ def analyze_pdf_sync(pdf_path: Path, filename: str) -> AnalyzePdfResponse:
         standard=standard,
         unit_label=u_label,
         unit_multiplier=mult,
+        rag_summary=rag_summary,
         warnings=warnings,
     )
 
@@ -783,6 +840,67 @@ def download_excel_template(lang: str = Query(default="en", pattern="^(en|zh)$")
         content=content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@app.post("/api/ai/rag-search", tags=["Applied AI & RAG"])
+def rag_search(payload: RagSearchRequest) -> dict[str, Any]:
+    bundle = load_workbench_bundle()
+    chunks = None
+    source_meta = None
+    if payload.ragSessionId and payload.ragSessionId in _RAG_SESSIONS:
+        sess = _RAG_SESSIONS[payload.ragSessionId]
+        chunks = sess["chunks"]
+        source_meta = {
+            "source": "uploaded_pdf",
+            "nPagesIndexed": sess["nPagesIndexed"],
+            "auditOpinion": sess["auditOpinion"],
+            "riskSignals": sess["riskSignals"],
+        }
+    else:
+        sample = bundle.get("ai", {}).get("sampleRag")
+        if sample:
+            chunks = sample.get("chunks", [])
+            source_meta = {
+                "source": f"sample:{sample.get('stockCode')}",
+                "nPagesIndexed": sample.get("nPagesIndexed"),
+                "auditOpinion": sample.get("auditOpinion"),
+                "riskSignals": sample.get("riskSignals"),
+            }
+    if not chunks:
+        raise HTTPException(status_code=404, detail="No indexed annual-report text available for RAG search.")
+    hits = bm25_retrieve(chunks, payload.query, top_k=payload.topK)
+    return {"query": payload.query, "source": source_meta, "hits": hits}
+
+
+@app.post("/api/ai/copilot", tags=["Applied AI & RAG"])
+async def ai_copilot(payload: CopilotRequest) -> dict[str, Any]:
+    bundle = load_workbench_bundle()
+    firm_obj = payload.firm
+    if firm_obj is None and payload.stockCode:
+        firm_obj = next((f for f in bundle.get("firms", []) if f["code"] == payload.stockCode.strip()), None)
+    if firm_obj is None:
+        raise HTTPException(status_code=404, detail="Provide a valid stockCode or firm payload.")
+
+    rag_chunks = None
+    if payload.ragSessionId and payload.ragSessionId in _RAG_SESSIONS:
+        rag_chunks = _RAG_SESSIONS[payload.ragSessionId]["chunks"]
+    elif firm_obj.get("code") == "839944":
+        sample = bundle.get("ai", {}).get("sampleRag")
+        if sample:
+            rag_chunks = sample.get("chunks", [])
+
+    return await run_in_threadpool(
+        run_grounded_copilot,
+        firm_obj,
+        payload.question,
+        lang=payload.lang,
+        currency=payload.currency,
+        rag_chunks=rag_chunks,
+        provider=payload.provider,
+        api_key=payload.apiKey,
+        base_url=payload.baseUrl,
+        model=payload.model,
     )
 
 

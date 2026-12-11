@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { EChartsOption } from 'echarts';
-import { Search, Download, ArrowRight, CheckCircle2, AlertCircle, MinusCircle, SlidersHorizontal } from 'lucide-react';
+import { Search, Download, ArrowRight, CheckCircle2, AlertCircle, MinusCircle, SlidersHorizontal, Sparkles, Bot } from 'lucide-react';
 import type { FirmRecord, Lang, WorkbenchBundle } from '../types';
 import { EChart } from './EChart';
 import { downloadCsv, flagMeta, fmtCny, fmtDays, fmtNum, fmtPct, industryLabel } from '../utils/format';
@@ -11,6 +11,7 @@ interface ScreenerTabProps {
   initialSectorFilter: string;
   onClearSectorFilter: () => void;
   onSimulateFirm: (firm: FirmRecord) => void;
+  onAskCopilot?: (firm: FirmRecord) => void;
 }
 
 type SortKey = 'rev' | 'np' | 'gm' | 'roe' | 'dso' | 'nFlags' | 'subRatio';
@@ -35,6 +36,7 @@ export function ScreenerTab({
   initialSectorFilter,
   onClearSectorFilter,
   onSimulateFirm,
+  onAskCopilot,
 }: ScreenerTabProps) {
   const en = lang === 'en';
   const [query, setQuery] = useState('');
@@ -70,6 +72,7 @@ export function ScreenerTab({
       if (flagFilter === '3PLUS' && f.nFlags < 3) return false;
       if (flagFilter === 'SUBSIDY' && !f.fSubsidy) return false;
       if (flagFilter === 'CASHGAP' && !((f.np ?? -1) > 0 && (f.ocf ?? 1) < 0)) return false;
+      if (flagFilter === 'AI_ANOMALY' && !f.aiIsAnomaly) return false;
       return true;
     });
     const dir = sortAsc ? 1 : -1;
@@ -440,6 +443,7 @@ export function ScreenerTab({
               { id: 'ALL', en: 'All', zh: '全部' },
               { id: 'SUBSIDY', en: 'Subsidy ≥30%', zh: '补助依赖' },
               { id: 'CASHGAP', en: 'Cash Gap', zh: '盈利但负OCF' },
+              { id: 'AI_ANOMALY', en: 'AI Anomaly (5%)', zh: 'AI 异常 (5%)' },
               { id: '3PLUS', en: '≥3 Flags', zh: '≥3 红旗' },
               { id: 'CLEAN', en: '0 Flags', zh: '0 红旗' },
             ].map((chip) => (
@@ -600,14 +604,25 @@ export function ScreenerTab({
               </div>
             </div>
 
-            <button
-              onClick={() => onSimulateFirm(selectedFirm)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#1F4E79] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#163A5B]"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              {en ? 'Simulate Risk' : '导入风险模拟器'}
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {onAskCopilot && (
+                <button
+                  onClick={() => onAskCopilot(selectedFirm)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#0F766E] bg-[#F0FAF8] px-3 py-1.5 text-xs font-semibold text-[#0F766E] transition hover:bg-[#0F766E] hover:text-white"
+                >
+                  <Bot className="h-3.5 w-3.5" />
+                  {en ? 'AI Copilot' : 'AI 审计助手'}
+                </button>
+              )}
+              <button
+                onClick={() => onSimulateFirm(selectedFirm)}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#1F4E79] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#163A5B]"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                {en ? 'Simulate Risk' : '导入风险模拟器'}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
 
           {/* 4 Tearsheet KPI Cards with DuckDB Percentiles */}
@@ -784,6 +799,71 @@ export function ScreenerTab({
               })}
             </div>
           </div>
+
+          {/* Applied AI Strip: Unsupervised Anomaly Score + Cosine-Similarity Comparable Peers */}
+          {(selectedFirm.aiAnomalyScore !== undefined || (selectedFirm.similarPeers && selectedFirm.similarPeers.length > 0)) && (
+            <div className="rounded-md border border-[#D4E2EE] bg-[#F6FAFD] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#1F4E79]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {en
+                    ? 'Applied AI: Isolation Forest Anomaly & Financial-DNA Comparable Peers'
+                    : 'AI 洞察：无监督异常评分（Isolation Forest）与财务基因相似同行'}
+                </div>
+                {selectedFirm.aiAnomalyScore !== null && selectedFirm.aiAnomalyScore !== undefined && (
+                  <span
+                    className={`font-mono-num rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      selectedFirm.aiIsAnomaly
+                        ? 'bg-[#FEE2E2] text-[#B91C1C]'
+                        : selectedFirm.aiAnomalyScore >= 60
+                          ? 'bg-[#FEF3C7] text-[#B45309]'
+                          : 'bg-[#E6F4EA] text-[#15803D]'
+                    }`}
+                  >
+                    {en ? 'AI Anomaly Score' : 'AI 异常分'}: {selectedFirm.aiAnomalyScore.toFixed(1)} / 100
+                    {selectedFirm.aiIsAnomaly ? (en ? ' (Top 5%)' : ' (Top 5% 异常)') : ''}
+                  </span>
+                )}
+              </div>
+
+              {selectedFirm.aiDrivers && selectedFirm.aiDrivers.length > 0 && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-[#475569]">
+                  <span className="font-semibold text-[#334155]">{en ? 'Top z-score deviations:' : '主要偏离维度：'}</span>
+                  {selectedFirm.aiDrivers.map((d) => (
+                    <span key={d.feature} className="font-mono-num rounded bg-white px-2 py-0.5 border border-[#E2DFD5]">
+                      {en ? d.labelEn : d.labelZh} {d.zScore >= 0 ? '+' : ''}
+                      {d.zScore.toFixed(1)}σ
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {selectedFirm.similarPeers && selectedFirm.similarPeers.length > 0 && (
+                <div className="mt-2.5">
+                  <div className="mb-1.5 text-[11px] font-semibold text-[#334155]">
+                    {en
+                      ? 'Top-5 Cosine-Similar Financial Peers (click to jump to tearsheet):'
+                      : '余弦相似度 Top-5 财务基因可比公司（点击直接切换体检）：'}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedFirm.similarPeers.map((p) => (
+                      <button
+                        key={p.code}
+                        onClick={() => setSelectedCode(p.code)}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-[#D4E2EE] bg-white px-2.5 py-1 text-[11px] transition hover:border-[#1F4E79] hover:bg-[#EBF3FA]"
+                      >
+                        <span className="font-mono-num font-bold text-[#1F4E79]">{p.code}</span>
+                        <span className="font-medium text-[#15181C]">{p.name}</span>
+                        <span className="font-mono-num rounded bg-[#E6F4F1] px-1.5 py-0.5 text-[10px] font-bold text-[#0F766E]">
+                          {p.sim.toFixed(1)}%
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

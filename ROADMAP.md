@@ -3,8 +3,8 @@
 供抉择，不是施工清单。选定一条后再写具体任务。  
 A decision note, not a work queue. Pick one axis, then schedule tasks.
 
-当前版本 **v0.7.0**。采集 → 解析 → 预处理 → DuckDB/SQL 星型数仓 → 非参数假设检验 → 去泄漏风险模型 → 在线交互式研究工作台（GitHub Pages）→ **跨会计准则（CAS / IFRS / US GAAP）FastAPI + Docker 万能解析引擎（PDF / Excel / CSV / 美股 SEC EDGAR）**，全栈闭环已完整交付。  
-Current tag is **v0.7.0**. Crawl, parse, preprocess, DuckDB/Parquet SQL warehouse, non-parametric tests, leak-free risk modeling, the live bilingual workbench, and the cross-standard (CAS / IFRS / US GAAP) FastAPI + Docker universal analyzer (PDF / Excel / CSV / SEC EDGAR) now run end-to-end.
+当前版本 **v0.8.0**。采集 → 解析 → 预处理 → DuckDB/SQL 星型数仓 → 非参数假设检验 → **四模型去泄漏 AI 基准 + 孤立森林无监督异常检测 + 财务基因余弦同行检索 + 零幻觉年报 RAG Copilot** → 在线交互式研究工作台（GitHub Pages）→ 跨会计准则（CAS / IFRS / US GAAP）FastAPI + Docker 万能解析引擎，全栈工程与 Applied AI 闭环已完整交付。  
+Current tag is **v0.8.0**. Crawl, parse, preprocess, DuckDB/Parquet SQL warehouse, non-parametric tests, 4-model AI benchmark + Isolation Forest + Cosine peers + Grounded PDF RAG Copilot, the live 7-tab bilingual workbench, and the cross-standard (CAS / IFRS / US GAAP) FastAPI + Docker universal analyzer now run end-to-end.
 
 分析报告：[`ANALYSIS_REPORT.md`](ANALYSIS_REPORT.md) / [`ANALYSIS_REPORT.en.md`](ANALYSIS_REPORT.en.md)。指标口径：[`docs/company_metrics_dictionary.md`](docs/company_metrics_dictionary.md)。
 
@@ -21,7 +21,7 @@ Current tag is **v0.7.0**. Crawl, parse, preprocess, DuckDB/Parquet SQL warehous
 | 分析 | ~85% | 营运资金、应计、行业杜邦（616 家完整）、PCA（515 家）、Mann-Whitney U + Bootstrap 95% CI 检验、865 张四段报告卡 |
 | 呈现 | ~95% | **在线交互式研究工作台（`web/` → GitHub Pages，TypeScript + React + ECharts + 浏览器内 SQL WASM）**、英文四联展示图（`docs/assets/`）、单家 `*_card.png`、12 家开箱 Demo |
 | 数仓 | ~95% | **DuckDB + Parquet 星型模型（`sql/01–05` + `warehouse_builder.py`）**，含行业窗口函数（`PERCENT_RANK` / `NTILE`）与 CI 自动化 SQL 质量断言 |
-| 模型 | ~80% | 去泄漏 5 折 CV（n=848，115 正例）：随机森林 ROC-AUC **0.638 ± 0.046**，PR-AUC **0.226**（+66% 提升），并上线精确客户端 What-If 风险模拟器 |
+| 模型与 AI | ~95% | 四模型去泄漏 5 折 CV（n=848，115 正例）：正则化 **MLP `(32,16)`** ROC-AUC **0.671** / PR-AUC **0.274**（+101%）/ Brier **0.117** 领跑（RF 0.638 / HistGBDT 0.633 / Logit 0.593）；孤立森林异常检测（86.4% 印证会计红旗，p=0.025）、余弦可比同行检索、年报分节 BM25 RAG 与防数值幻觉 AI Copilot |
 
 样本是 **865 家纯新三板（`43`/`83`/`87`）、全部 2025 年报** 的大截面（制造业 494、软件信息 145、其他 226），无创业板/北交所混入。同比用表内上期列。
 

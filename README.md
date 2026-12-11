@@ -1,8 +1,9 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml/badge.svg" alt="pages"></a>
-  <img src="https://img.shields.io/badge/Version-0.7.0-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.8.0-blue?logo=git&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/Applied%20AI-MLP%20%2B%20RAG%20%2B%20IsolationForest-7C3AED" alt="Applied AI">
   <img src="https://img.shields.io/badge/DuckDB-SQL%20%2B%20Parquet-FFF000?logo=duckdb&logoColor=black" alt="DuckDB">
   <img src="https://img.shields.io/badge/FastAPI-Docker-009688?logo=fastapi&logoColor=white" alt="FastAPI">
   <img src="https://img.shields.io/badge/TypeScript-React%20%2B%20WASM-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
@@ -34,6 +35,11 @@ Financial statements from China's NEEQ (SME over-the-counter equity market) are 
 - **Accounting-first 4-layer data hygiene & statistical inference**: COGS-only gross margin (`97.6%`), non-positive equity ROE freezing, balance-sheet articulation (`644/645 = 99.8%`), CAS *Other Income* subsidy screening (`25.0%` of profitable firms), pure-NumPy **Mann-Whitney U tests + Bootstrap 95% CIs**, and leak-free in-fold CV preprocessing (`QuantileWinsorizer` + `SimpleImputer`).
 - **Modern SQL Analytics Warehouse (`sql/` + `warehouse_builder.py`)**: Materializes all 865 pure-NEEQ firms into a ZSTD-compressed **DuckDB + Parquet Star Schema** (`dim_company`, `fact_financials`, `fact_ratios`, `fact_red_flags`), window-function peer percentiles (`PERCENT_RANK()`, `NTILE(4)`), and automated SQL data-quality assertions verified in CI.
 - **Live Interactive Web Workbench (`web/` → GitHub Pages)**: Click [**georgeantares.github.io/neeq-financial-data-pipeline**](https://georgeantares.github.io/neeq-financial-data-pipeline/) to screen all **865 firms** with live one-page tearsheets, toggle outlier treatments in real time, stress-test the exact fitted L2 cash-gap model in a What-If simulator, download the ZSTD Parquet dataset, and execute arbitrary **SQL (CTEs & window functions)** directly in-browser via **SQLite WASM**.
+- **Applied AI & Agentic Financial Intelligence (`ai_intelligence.py` + `rag_copilot.py` + Tab 7 `AI Copilot & RAG`)**:
+  - **Unsupervised Anomaly Detection (`Isolation Forest`)** across all 865 firms with per-firm z-score drivers; **86.4%** of top-5% AI anomalies (`44/865`) corroborate rule-based accounting red flags (Mann-Whitney U `p = 0.025`).
+  - **Financial-DNA Cosine Peer Retrieval**: L2-normalized ratio embeddings surfacing Top-5 comparable peers per company and live peer matching for newly uploaded PDFs/Excel/SEC filings.
+  - **4-Model Zero-Leakage Tabular AI Benchmark** (5-fold in-fold CV with ROC, PR & 5-bin Calibration curves): regularized **MLP Neural Net `(32,16)`** leads at **ROC-AUC `0.671` / PR-AUC `0.274` (+101% lift) / Brier `0.117`**, followed by Random Forest (`0.638`), HistGBDT (`0.633`), and L2 Logit (`0.593`).
+  - **Section-Aware Annual-Report PDF RAG + Numerical Hallucination Guardrail**: Bilingual Okapi BM25 retriever with exact page citations `[P1 · p.XX]`, statutory audit-opinion detection, 5-category narrative risk-signal density, zero-key grounded memo synthesis (works offline on GitHub Pages) + optional BYOK LLMs (OpenAI-compatible/DeepSeek/Qwen, Gemini, local Ollama), audited by a deterministic **Numerical Faithfulness Verifier** checking every number against the fact bank `[F1]`–`[F6]`.
 - **Optional Cross-Standard Universal Analyzer (`api_server.py` + `statement_adapters.py` + Docker)**: Spin up `docker compose up --build` to launch an all-in-one container (`http://localhost:8000` + Swagger `/docs`) supporting **China A-Share / BSE / NEEQ / English PDFs** (auto unit scaling for 元 / 千元 / 万元 / $M + 4-column consolidated detection), **multi-sheet Excel `.xlsx` / `.csv`** uploads (with bilingual downloadable templates), and **live US equity SEC EDGAR 10-K XBRL** lookup (`GET /api/sec/AAPL`, `MSFT`, `NVDA`, `TSLA`).
 
 ---
@@ -63,7 +69,8 @@ flowchart LR
 | **Statement Coverage** | Net Profit **99.3%** (`859/865`) · OCF **98.7%** (`854/865`) · BS Articulation **99.8%** (`644/645`) |
 | **Key Hypothesis Tests** *(Software vs. Mfg)* | Gross Margin **+6.8 pp** (`p<0.001`) · Net Margin **−4.6 pp** (`p<0.001`) · ROE **−4.5 pp** (`p=0.007`) · DIO **−46d** (`p<0.001`) · DSO `+6d` (`p=0.087`, n.s.) |
 | **Subsidy Screen (`其他收益`)** | **131 / 525 (25.0%)** of profitable NEEQ firms rely on *Other Income* for ≥30% of operating profit |
-| **Leak-Free Cash-Gap RF** *(in-fold CV)* | 5-fold ROC-AUC **`0.638 ± 0.046`**, PR-AUC **`0.226 ± 0.026`** (+66% lift over `0.136` base rate, `n=848`) |
+| **4-Model Tabular AI Benchmark** *(in-fold CV)* | **MLP `(32,16)`** ROC-AUC **`0.671`** / PR-AUC **`0.274`** (+101% lift) / Brier **`0.117`** · RF `0.638` · HistGBDT `0.633` · L2 Logit `0.593` (`n=848`) |
+| **Unsupervised AI Cross-Audit** *(Isolation Forest)* | **44 / 865** Top-5% AI anomalies; **86.4%** trigger ≥1 accounting red flag (`1.09` vs `0.88` flags, Mann-Whitney `p = 0.025`) |
 
 ### 1. Industry Financial Portrait (Profitability, Earnings Quality & Working Capital)
 ![NEEQ Industry Financial Portrait](docs/assets/industry_board_en.png)
@@ -202,14 +209,14 @@ cd web && npm install && npm run dev
 ## Testing & CI
 
 ```bash
-# Python + DuckDB SQL + FastAPI + Cross-Standard adapter tests (125 tests)
+# Python + DuckDB SQL + FastAPI + Cross-Standard + AI/RAG tests (131 tests)
 python -m unittest discover -s tests -v
 
 # TypeScript strict typecheck + Vite production build
 cd web && npm ci && npm run build
 ```
 
-The test suite covers **125 unit & integration tests** across 21 modules—including crawler normalization, SQLite WAL state recovery, PDF continuation/split-column parsing, **unit/currency scaling & 4-column A-share selection**, **bilingual CAS/IFRS/US GAAP Excel/CSV & SEC EDGAR XBRL adapters** (`tests/test_universal_adapters.py`), CSRC PDF sector extraction, pure-NumPy Mann-Whitney U & Bootstrap CIs, **DuckDB Star-Schema SQL execution & Parquet QA assertions** (`tests/test_warehouse.py`), **FastAPI endpoints & real/mocked PDF upload validation** (`tests/test_api_server.py`), leak-free in-fold winsorization, report-card rendering, and bundled `sample_data/` end-to-end checks. GitHub Actions runs **3 CI jobs** on every PR (`unittest`, `web-build`, and a live `docker-smoke` build + `/api/health` container probe) and automatically deploys `web/dist/` to **GitHub Pages** on merges to `main`.
+The test suite covers **131 unit & integration tests** across 22 modules—including crawler normalization, SQLite WAL state recovery, PDF continuation/split-column parsing, **unit/currency scaling & 4-column A-share selection**, **bilingual CAS/IFRS/US GAAP Excel/CSV & SEC EDGAR XBRL adapters** (`tests/test_universal_adapters.py`), **Isolation Forest anomaly detection, Cosine peer embeddings, 4-model AI benchmark, bilingual BM25 PDF RAG & numerical hallucination guardrail** (`tests/test_ai_and_rag.py`), CSRC PDF sector extraction, pure-NumPy Mann-Whitney U & Bootstrap CIs, **DuckDB Star-Schema SQL execution & Parquet QA assertions** (`tests/test_warehouse.py`), **FastAPI endpoints & real/mocked PDF upload validation** (`tests/test_api_server.py`), leak-free in-fold winsorization, report-card rendering, and bundled `sample_data/` end-to-end checks. GitHub Actions runs **3 CI jobs** on every PR (`unittest`, `web-build`, and a live `docker-smoke` build + `/api/health` container probe) and automatically deploys `web/dist/` to **GitHub Pages** on merges to `main`.
 
 ---
 
@@ -217,7 +224,9 @@ The test suite covers **125 unit & integration tests** across 21 modules—inclu
 
 ```text
 neeq-financial-data-pipeline/
-├── api_server.py                # FastAPI universal analyzer (PDF / Excel / CSV / SEC EDGAR)
+├── api_server.py                # FastAPI universal analyzer (PDF / Excel / CSV / SEC / AI Copilot & RAG)
+├── ai_intelligence.py           # Isolation Forest anomalies, Cosine peer embeddings & 4-model CV benchmark
+├── rag_copilot.py               # Section-aware PDF BM25 RAG, audit/risk mining & numerical faithfulness verifier
 ├── statement_adapters.py        # Multi-format adapters: Excel (.xlsx), CSV, SEC EDGAR XBRL & templates
 ├── main.py                      # CLI orchestrator for NEEQ / CNINFO crawl & parse
 ├── run_demo.py                  # Zero-crawl reproducible 25s demo on sample_data/
@@ -233,7 +242,7 @@ neeq-financial-data-pipeline/
 ├── experiments/                 # Archived early cash-flow ML/DL control experiments (RF, MLP, SHAP)
 ├── scripts/                     # One-off ops utilities (smoke_test, retry_backup_pdfs, csv_to_pdf)
 ├── sample_data/                 # Bundled 12-firm pure-NEEQ CSVs + sector_map.csv
-├── tests/                       # 20 unit & integration test modules (118 tests in CI)
+├── tests/                       # 22 unit & integration test modules (131 tests in CI)
 ├── .github/workflows/           # 3-job CI (unittest + web-build + docker-smoke) & Pages deploy
 ├── ANALYSIS_REPORT.en.md        # Full English analytical report
 ├── ANALYSIS_REPORT.md           # Full Chinese analytical report

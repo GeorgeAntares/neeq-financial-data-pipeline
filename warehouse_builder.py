@@ -365,15 +365,71 @@ def export_web_bundle(
     merged["sector"] = merged["sector"].fillna("unfiled")
     merged["sector_label"] = merged["sector_label"].fillna("未归档")
 
+    # Applied AI layers: Isolation Forest anomaly detection + cosine-similarity peer vectors + 4-model CV
+    ai_anomaly = None
+    peers_by_code: dict[str, list[dict]] = {}
+    ai_benchmark = None
+    sample_rag = None
+    try:
+        from ai_intelligence import build_peer_embeddings, fit_anomaly_detector, run_four_model_benchmark
+
+        ind_map = {
+            str(r["stock_code"]): (str(r["industry"]), INDUSTRY_EN_MAP.get(str(r["industry"]), "Other Sectors"))
+            for _, r in merged[["stock_code", "industry"]].iterrows()
+        }
+        ai_anomaly = fit_anomaly_detector(merged, contamination=0.05)
+        peers_by_code = build_peer_embeddings(merged, ind_map, top_k=5)
+        ai_benchmark = run_four_model_benchmark(metrics_df, pdf_dir=str(pdf_dir))
+    except Exception:
+        pass
+
+    # Pre-index one real 129-page annual report (839944) so static GitHub Pages users can test live RAG
+    try:
+        import glob as _glob
+        from rag_copilot import chunk_pdf_pages
+
+        matches = _glob.glob(str(Path(pdf_dir) / "**" / "839944*年度报告*.pdf"), recursive=True)
+        if matches:
+            raw_rag = chunk_pdf_pages(matches[0], max_pages=140, chunk_chars=560)
+            # Keep a rich, compact 36-chunk sample spanning all key narrative sections (~24 KB)
+            priority_secs = ("Audit Opinion", "Risk Factors", "MD&A", "Subsidies & Notes", "Governance")
+            picked = []
+            seen_ids = set()
+            for sec in priority_secs:
+                sec_chunks = [c for c in raw_rag["chunks"] if c["sectionEn"] == sec][:8]
+                for c in sec_chunks:
+                    if c["id"] not in seen_ids:
+                        picked.append(c)
+                        seen_ids.add(c["id"])
+            for c in raw_rag["chunks"]:
+                if len(picked) >= 36:
+                    break
+                if c["id"] not in seen_ids:
+                    picked.append(c)
+                    seen_ids.add(c["id"])
+            sample_rag = {
+                "stockCode": "839944",
+                "companyName": "神州精工",
+                "filename": Path(matches[0]).name,
+                "nPagesIndexed": raw_rag["nPagesIndexed"],
+                "auditOpinion": raw_rag["auditOpinion"],
+                "riskSignals": raw_rag["riskSignals"],
+                "chunks": picked,
+            }
+    except Exception:
+        pass
+
     firm_records = []
     for _, r in merged.iterrows():
         rev = _clean_val(r.get("revenue"), 0)
         log_rev = round(math.log10(rev), 4) if rev and rev > 0 else None
         sec_code = str(r["sector"])
         ind_zh = str(r["industry"])
+        code_str = str(r["stock_code"])
+        anom_info = ai_anomaly["byCode"].get(code_str, {}) if ai_anomaly else {}
         firm_records.append(
             {
-                "code": str(r["stock_code"]),
+                "code": code_str,
                 "name": str(r["company_name"]),
                 "year": int(r["year"]),
                 "market": str(r.get("market") or "NEEQ"),
@@ -448,6 +504,11 @@ def export_web_bundle(
                 "fSubsidy": _clean_bool(r.get("flag_subsidy_dependent")),
                 "fCashConv": _clean_bool(r.get("flag_cash_conversion_low")),
                 "fIntCov": _clean_bool(r.get("flag_interest_cover_weak")),
+                # Applied AI: Isolation Forest anomaly + Top-5 cosine comparable peers
+                "aiAnomalyScore": anom_info.get("aiAnomalyScore"),
+                "aiIsAnomaly": bool(anom_info.get("aiIsAnomaly", False)),
+                "aiDrivers": anom_info.get("aiDrivers", []),
+                "similarPeers": peers_by_code.get(code_str, []),
             }
         )
 
@@ -473,10 +534,14 @@ def export_web_bundle(
         fpath = sql_dir / fname
         sql_models.append({"file": f"sql/{fname}", "sql": fpath.read_text(encoding="utf-8")})
 
-    # Export a clean single-file Parquet dataset into web/public/data/ for direct download
+    # Export a clean single-file Parquet dataset into web/public/data/ (flat scalar columns only)
     con = duckdb.connect(":memory:")
     try:
-        con.register("web_firms", pd.DataFrame(firm_records))
+        flat_records = [
+            {k: v for k, v in rec.items() if k not in ("aiDrivers", "similarPeers")}
+            for rec in firm_records
+        ]
+        con.register("web_firms", pd.DataFrame(flat_records))
         pq_out = str(web_data_dir / "neeq_fy2025_865_firms.parquet").replace("\\", "/")
         con.execute(f"COPY (SELECT * FROM web_firms) TO '{pq_out}' (FORMAT PARQUET, COMPRESSION ZSTD)")
     finally:
@@ -493,7 +558,7 @@ def export_web_bundle(
 
     bundle = {
         "meta": {
-            "version": "v0.5.0",
+            "version": "v0.8.0",
             "fiscalYear": 2025,
             "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "nFirms": n_total,
@@ -521,6 +586,12 @@ def export_web_bundle(
         },
         "redFlags": _df_to_records(flags_df, default_digits=4),
         "model": model_artifact,
+        "ai": {
+            "benchmark": ai_benchmark,
+            "anomalySummary": ai_anomaly["summary"] if ai_anomaly else None,
+            "topAnomalies": ai_anomaly["topAnomalies"] if ai_anomaly else [],
+            "sampleRag": sample_rag,
+        },
         "dataQualityChecks": _df_to_records(wh["qa_checks"]),
         "sqlModels": sql_models,
     }
