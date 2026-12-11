@@ -14,10 +14,22 @@ import {
   ExternalLink,
   FileText,
   Sparkles,
+  Globe,
+  FileSpreadsheet,
 } from 'lucide-react';
 import type { FirmRecord, Lang, WorkbenchBundle } from '../types';
 import { EChart } from './EChart';
-import { computeLogitRisk, downloadCsv, firmToModelInputs, flagMeta, fmtCny, fmtNum, fmtPct, industryLabel } from '../utils/format';
+import {
+  computeLogitRisk,
+  currencySymbol,
+  downloadCsv,
+  firmToModelInputs,
+  flagMeta,
+  fmtMoney,
+  fmtNum,
+  fmtPct,
+  industryLabel,
+} from '../utils/format';
 
 interface PdfUploadTabProps {
   data: WorkbenchBundle;
@@ -30,6 +42,7 @@ interface HealthInfo {
   corpusFirms: number;
   modelLoaded: boolean;
   maxUploadMb: number;
+  supportedFormats?: string[];
 }
 
 interface StatementPreview {
@@ -54,6 +67,11 @@ interface AnalyzeResponse {
     sectorEn: string;
     industryZh: string;
     industryEn: string;
+    sourceFormat?: string;
+    currency?: string;
+    standard?: string;
+    unitLabel?: string;
+    unitMultiplier?: number;
   };
   firm: FirmRecord;
   statements: Record<'balance_sheet' | 'income_statement' | 'cash_flow', StatementPreview>;
@@ -90,10 +108,11 @@ const FLAG_SPECS: { field: keyof FirmRecord; key: string; metric: (f: FirmRecord
   },
 ];
 
+const QUICK_US_TICKERS = ['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'META'];
+
 function guessDefaultApiBase(): string {
   if (typeof window === 'undefined') return 'http://127.0.0.1:8000';
   const { hostname, port } = window.location;
-  // When served directly by FastAPI/Docker (e.g. port 8000 or custom non-Pages host), use same-origin
   if (!hostname.endsWith('github.io') && port !== '5173' && port !== '4173') {
     return window.location.origin;
   }
@@ -105,9 +124,11 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
   const [apiBase, setApiBase] = useState<string>(guessDefaultApiBase);
   const [health, setHealth] = useState<HealthInfo | null>(null);
   const [checking, setChecking] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [busyMsg, setBusyMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [tickerInput, setTickerInput] = useState('AAPL');
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
   const [stmtTab, setStmtTab] = useState<'income_statement' | 'balance_sheet' | 'cash_flow'>('income_statement');
   const [copied, setCopied] = useState(false);
@@ -133,22 +154,27 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
 
   useEffect(() => {
     probeHealth(apiBase);
-    // Probe once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleUploadFile = async (file: File) => {
-    setUploadError(null);
-    if (!file.name.toLowerCase().endsWith('.pdf')) {
-      setUploadError(en ? 'Please select a .pdf annual report file.' : '请上传 .pdf 格式的年报文件。');
+    setErrorMsg(null);
+    const low = file.name.toLowerCase();
+    if (!low.endsWith('.pdf') && !low.endsWith('.xlsx') && !low.endsWith('.xlsm') && !low.endsWith('.csv')) {
+      setErrorMsg(en ? 'Supported formats: .pdf, .xlsx, .csv.' : '仅支持 .pdf、.xlsx、.csv 格式的财报文件。');
       return;
     }
-    setUploading(true);
+    setBusy(true);
+    setBusyMsg(
+      low.endsWith('.pdf')
+        ? en ? 'Parsing PDF statements & unit scale (2–7s)...' : '正在解析 PDF 三大表与单位换算（约 2–7 秒）...'
+        : en ? 'Normalizing Excel / CSV statements...' : '正在解析标准化 Excel / CSV 三大表...'
+    );
     try {
       const form = new FormData();
       form.append('file', file);
       const cleaned = apiBase.replace(/\/+$/, '');
-      const res = await fetch(`${cleaned}/api/analyze-pdf`, {
+      const res = await fetch(`${cleaned}/api/analyze-file`, {
         method: 'POST',
         body: form,
       });
@@ -166,20 +192,208 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
       setResult(json);
       setStmtTab('income_statement');
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : String(err));
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
-      setUploading(false);
+      setBusy(false);
+      setBusyMsg('');
     }
   };
 
-  const loadOfflinePreview = () => {
+  const handleFetchSec = async (tickerRaw: string) => {
+    const tk = tickerRaw.trim().toUpperCase();
+    if (!tk) return;
+    setErrorMsg(null);
+    setTickerInput(tk);
+    setBusy(true);
+    setBusyMsg(en ? `Fetching SEC EDGAR 10-K XBRL for ${tk}...` : `正在拉取 ${tk} 的 SEC EDGAR 官方 10-K XBRL 财报...`);
+    try {
+      const cleaned = apiBase.replace(/\/+$/, '');
+      const res = await fetch(`${cleaned}/api/sec/${encodeURIComponent(tk)}`);
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          if (errJson.detail) detail = String(errJson.detail);
+        } catch {
+          // ignore
+        }
+        throw new Error(detail);
+      }
+      const json: AnalyzeResponse = await res.json();
+      setResult(json);
+      setStmtTab('income_statement');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+      setBusyMsg('');
+    }
+  };
+
+  const loadOfflinePreview = (kind: 'neeq' | 'aapl') => {
+    setErrorMsg(null);
+    if (kind === 'aapl') {
+      // Static illustrative US GAAP 10-K preview (Apple FY2024 published SEC 10-K numbers)
+      const aaplFirm: FirmRecord = {
+        code: 'AAPL',
+        name: 'Apple Inc.',
+        year: 2024,
+        market: 'US',
+        ind: '软件信息',
+        indEn: 'Software & IT',
+        secCode: 'unfiled',
+        secZh: '美股 SEC 10-K',
+        secEn: 'US Equity (SEC 10-K)',
+        rev: 391035e6,
+        logRev: 11.5922,
+        cogs: 210352e6,
+        sExp: null,
+        aExp: 26097e6,
+        rdExp: 31370e6,
+        fExp: null,
+        othInc: null,
+        op: 123216e6,
+        tax: 29749e6,
+        np: 93736e6,
+        ocf: 118254e6,
+        icf: 2935e6,
+        fcf: -121983e6,
+        assets: 364980e6,
+        equity: 56950e6,
+        cash: 29943e6,
+        stDebt: 20879e6,
+        ar: 33410e6,
+        inv: 7286e6,
+        gm: 0.4621,
+        opm: 0.3151,
+        nm: 0.2397,
+        roe: 1.5741,
+        at: 1.09,
+        em: 6.02,
+        cr: 0.87,
+        qr: 0.82,
+        dr: 0.844,
+        arRev: 0.0854,
+        invRev: 0.0186,
+        dso: 31.2,
+        dio: 12.6,
+        dpo: 119.6,
+        ccc: -75.8,
+        accRev: -0.0627,
+        ocfRev: 0.3024,
+        revYoy: 0.0202,
+        cashConv: null,
+        coreRatio: null,
+        subRatio: null,
+        intCov: null,
+        othRecA: null,
+        gwA: null,
+        cashA: 0.082,
+        stDebtA: 0.057,
+        gmValid: true,
+        roeValid: true,
+        bsOk: true,
+        npTrunc: false,
+        gmPct: null,
+        roePct: null,
+        dsoPct: null,
+        revQ: null,
+        nFlags: 0,
+        fCashDebt: false,
+        fOthRec: false,
+        fGw: false,
+        fCoreOff: false,
+        fSubsidy: false,
+        fCashConv: false,
+        fIntCov: false,
+      };
+      const sim = data.model ? computeLogitRisk(data.model, firmToModelInputs(aaplFirm, data.model)) : null;
+      setResult({
+        meta: {
+          filename: 'SEC EDGAR 10-K XBRL · CIK 0000320193 (Offline Preview)',
+          stockCode: 'AAPL',
+          companyName: 'Apple Inc.',
+          fiscalYear: 2024,
+          market: 'US',
+          pageCount: 3,
+          parseMs: 420,
+          csrcLetter: null,
+          sectorCode: 'unfiled',
+          sectorZh: '美股 SEC 10-K',
+          sectorEn: 'US Equity (SEC 10-K)',
+          industryZh: '软件信息',
+          industryEn: 'Software & IT',
+          sourceFormat: 'sec_edgar',
+          currency: 'USD',
+          standard: 'US_GAAP',
+          unitLabel: 'USD',
+          unitMultiplier: 1,
+        },
+        firm: aaplFirm,
+        statements: {
+          income_statement: {
+            present: true,
+            nRows: 7,
+            columns: ['Line Item', 'FY2024 (USD)', 'FY2023 (USD)'],
+            rows: [
+              ['Total Revenue', 391035000000, 383285000000],
+              ['Cost of Revenue', 210352000000, 214137000000],
+              ['Research and Development', 31370000000, 29915000000],
+              ['Selling, General and Administrative', 26097000000, 24932000000],
+              ['Operating Income', 123216000000, 114301000000],
+              ['Provision for Income Taxes', 29749000000, 16741000000],
+              ['Net Income', 93736000000, 96995000000],
+            ],
+          },
+          balance_sheet: {
+            present: true,
+            nRows: 6,
+            columns: ['Line Item', 'FY2024 (USD)', 'FY2023 (USD)'],
+            rows: [
+              ['Cash and Cash Equivalents', 29943000000, 29965000000],
+              ['Accounts Receivable', 33410000000, 29508000000],
+              ['Inventories', 7286000000, 6331000000],
+              ['Total Assets', 364980000000, 352583000000],
+              ['Total Liabilities', 308030000000, 290437000000],
+              ["Total Stockholders' Equity", 56950000000, 62146000000],
+            ],
+          },
+          cash_flow: {
+            present: true,
+            nRows: 3,
+            columns: ['Line Item', 'FY2024 (USD)', 'FY2023 (USD)'],
+            rows: [
+              ['Net Cash Provided by Operating Activities', 118254000000, 110543000000],
+              ['Net Cash Provided by Investing Activities', 2935000000, 3705000000],
+              ['Net Cash Used in Financing Activities', -121983000000, -108488000000],
+            ],
+          },
+        },
+        riskPrediction:
+          sim && data.model
+            ? {
+                probability: Number(sim.probability.toFixed(4)),
+                logOdds: Number(sim.logOdds.toFixed(4)),
+                riskTier: sim.probability >= 0.65 ? 'Elevated Cash-Gap Risk' : sim.probability >= 0.45 ? 'Moderate Watch' : 'Low Cash-Gap Risk',
+                riskTierZh: sim.probability >= 0.65 ? '高现金缺口风险' : sim.probability >= 0.45 ? '中等关注区间' : '低现金缺口风险',
+                intercept: data.model.logitIntercept,
+                prevalence: data.model.prevalence,
+                contributions: sim.contributions,
+              }
+            : null,
+        warnings: [
+          en
+            ? 'Offline US GAAP 10-K preview (Apple FY2024). Connect FastAPI / Docker to query any live US ticker via SEC EDGAR.'
+            : '当前为美股 US GAAP 10-K 离线示例（Apple FY2024）；连接本地 FastAPI / Docker 后可实时查询任意美股代码。',
+        ],
+      });
+      return;
+    }
+
     const sample = data.firms.find((f) => f.code === '839944') ?? data.firms[0];
     if (!sample) return;
     const sim = data.model ? computeLogitRisk(data.model, firmToModelInputs(sample, data.model)) : null;
     const prob = sim?.probability ?? 0.432;
-    const tierEn = prob >= 0.65 ? 'Elevated Cash-Gap Risk' : prob >= 0.45 ? 'Moderate Watch' : 'Low Cash-Gap Risk';
-    const tierZh = prob >= 0.65 ? '高现金缺口风险' : prob >= 0.45 ? '中等关注区间' : '低现金缺口风险';
-
     setResult({
       meta: {
         filename: `${sample.code}_${sample.name}_2025年年度报告.pdf (Offline Preview)`,
@@ -187,7 +401,7 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
         companyName: sample.name,
         fiscalYear: sample.year,
         market: sample.market,
-        pageCount: 162,
+        pageCount: 129,
         parseMs: 2140,
         csrcLetter: 'C',
         sectorCode: sample.secCode,
@@ -195,12 +409,17 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
         sectorEn: sample.secEn,
         industryZh: sample.ind,
         industryEn: sample.indEn,
+        sourceFormat: 'pdf',
+        currency: 'CNY',
+        standard: 'CAS',
+        unitLabel: '元',
+        unitMultiplier: 1,
       },
       firm: sample,
       statements: {
         income_statement: {
           present: true,
-          nRows: 38,
+          nRows: 10,
           columns: ['项目', '本期金额 (CNY)'],
           rows: [
             ['一、营业总收入', sample.rev],
@@ -217,7 +436,7 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
         },
         balance_sheet: {
           present: true,
-          nRows: 74,
+          nRows: 6,
           columns: ['项目', '期末余额 (CNY)'],
           rows: [
             ['货币资金', sample.cash],
@@ -230,7 +449,7 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
         },
         cash_flow: {
           present: true,
-          nRows: 46,
+          nRows: 3,
           columns: ['项目', '本期金额 (CNY)'],
           rows: [
             ['经营活动产生的现金流量净额 (OCF)', sample.ocf],
@@ -244,8 +463,8 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
           ? {
               probability: Number(sim.probability.toFixed(4)),
               logOdds: Number(sim.logOdds.toFixed(4)),
-              riskTier: tierEn,
-              riskTierZh: tierZh,
+              riskTier: prob >= 0.65 ? 'Elevated Cash-Gap Risk' : prob >= 0.45 ? 'Moderate Watch' : 'Low Cash-Gap Risk',
+              riskTierZh: prob >= 0.65 ? '高现金缺口风险' : prob >= 0.45 ? '中等关注区间' : '低现金缺口风险',
               intercept: data.model.logitIntercept,
               prevalence: data.model.prevalence,
               contributions: sim.contributions,
@@ -253,26 +472,31 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
           : null,
       warnings: [
         en
-          ? 'Offline preview generated from the bundled FY2025 corpus. Start FastAPI / Docker to upload and parse any new NEEQ PDF live.'
-          : '当前为内置样本离线预览；启动本地 FastAPI 或 Docker 容器后即可拖入任意新三板年报 PDF 实时解析。',
+          ? 'Offline CAS preview from the FY2025 corpus. Start FastAPI / Docker to parse arbitrary PDF / Excel / CSV files live.'
+          : '当前为 CAS 离线示例预览；启动本地 FastAPI 或 Docker 容器后即可拖入任意 PDF / Excel / CSV 实时解析。',
       ],
     });
-    setUploadError(null);
   };
 
-  // Waterfall option for parsed firm
+  const curr = result?.meta.currency ?? 'CNY';
+  const sym = currencySymbol(curr);
+
+  // Currency & scale-adaptive P&L Waterfall
   const waterfallOpt: EChartsOption = useMemo(() => {
     const f = result?.firm;
     if (!f || !f.rev) return {};
-    const s = 1e6;
-    const rev = f.rev / s;
-    const cogs = f.cogs !== null ? -f.cogs / s : null;
+    const useBillions = Math.abs(f.rev) >= 1e10;
+    const scale = useBillions ? 1e9 : 1e6;
+    const unitTag = useBillions ? `${sym}B` : `${sym}M`;
+
+    const rev = f.rev / scale;
+    const cogs = f.cogs !== null ? -f.cogs / scale : null;
     const gp = cogs !== null ? rev + cogs : null;
-    const opex = -((f.sExp ?? 0) + (f.aExp ?? 0) + (f.rdExp ?? 0) + (f.fExp ?? 0)) / s;
-    const oth = f.othInc !== null ? f.othInc / s : 0;
-    const op = f.op !== null ? f.op / s : null;
-    const tax = f.tax !== null ? -f.tax / s : 0;
-    const np = f.np !== null ? f.np / s : null;
+    const opex = -((f.sExp ?? 0) + (f.aExp ?? 0) + (f.rdExp ?? 0) + (f.fExp ?? 0)) / scale;
+    const oth = f.othInc !== null ? f.othInc / scale : 0;
+    const op = f.op !== null ? f.op / scale : null;
+    const tax = f.tax !== null ? -f.tax / scale : 0;
+    const np = f.np !== null ? f.np / scale : null;
 
     const steps: { label: string; kind: 'total' | 'delta'; value: number }[] = [
       { label: en ? 'Revenue' : '营收', kind: 'total', value: rev },
@@ -312,7 +536,7 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
     }
     return {
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      grid: { top: 32, right: 14, bottom: 28, left: 52 },
+      grid: { top: 34, right: 14, bottom: 28, left: 54 },
       xAxis: {
         type: 'category',
         data: steps.map((x) => x.label),
@@ -321,7 +545,8 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
       },
       yAxis: {
         type: 'value',
-        name: en ? '¥M' : '百万元',
+        name: unitTag,
+        nameTextStyle: { color: '#64748B', fontSize: 10 },
         splitLine: { lineStyle: { color: '#ECE9E1' } },
         axisLabel: { fontSize: 10, color: '#64748B' },
       },
@@ -345,9 +570,8 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
         },
       ],
     };
-  }, [result, en]);
+  }, [result, en, sym]);
 
-  // Risk contribution option
   const riskOpt: EChartsOption = useMemo(() => {
     const contribs = result?.riskPrediction?.contributions;
     if (!contribs) return {};
@@ -390,10 +614,11 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
   };
 
   const activeStmt = result?.statements[stmtTab];
+  const cleanedBase = apiBase.replace(/\/+$/, '');
 
   return (
     <div className="space-y-5">
-      {/* FastAPI Backend Connection Bar */}
+      {/* Connection Bar */}
       <section className="rounded-lg border border-[#E2DFD5] bg-white p-4 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -401,26 +626,28 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold text-[#15181C]">
-                  {en ? 'Optional FastAPI + Docker PDF Analysis Engine' : '可选 FastAPI + Docker 年报 PDF 实时解析后端'}
+                  {en
+                    ? 'Universal Cross-Standard Financial Analyzer (CAS · IFRS · US GAAP)'
+                    : '跨会计准则通用财报解析引擎（CAS · IFRS · US GAAP）'}
                 </span>
                 {health ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F4EA] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
                     <CheckCircle2 className="h-3 w-3" />
                     {en
-                      ? `Connected · FastAPI v${health.version} (max ${health.maxUploadMb} MB)`
-                      : `已连接 · FastAPI v${health.version}（上限 ${health.maxUploadMb} MB）`}
+                      ? `Connected · FastAPI v${health.version} (PDF · Excel · CSV · SEC)`
+                      : `已连接 · FastAPI v${health.version}（PDF · Excel · CSV · 美股 SEC）`}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold text-[#B45309]">
                     <MinusCircle className="h-3 w-3" />
-                    {en ? 'Static Mode (Backend Not Running)' : '纯静态模式（未检测到本地后端）'}
+                    {en ? 'Static Mode (Offline Previews Active)' : '纯静态模式（可查看中/美离线示例）'}
                   </span>
                 )}
               </div>
               <p className="mt-0.5 text-[11px] text-[#64748B]">
                 {en
-                  ? 'Point to your local Docker container (http://127.0.0.1:8000) or any deployed FastAPI endpoint to parse arbitrary NEEQ PDFs live.'
-                  : '指向本地 Docker 容器（http://127.0.0.1:8000）或任意远程 FastAPI 实例，即可直接上传解析任意新三板年报 PDF。'}
+                  ? 'Ingests China A-Share / BSE / NEEQ / English PDFs (auto unit scaling), multi-sheet Excel (.xlsx), CSVs, and live US SEC EDGAR 10-K XBRL.'
+                  : '支持中国 A 股 / 北交所 / 新三板 / 英文 PDF（自动换算元/千元/万元/百万美元）、多 Sheet Excel (.xlsx)、CSV，以及美股 SEC EDGAR 10-K 直查。'}
               </p>
             </div>
           </div>
@@ -430,7 +657,7 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
               type="text"
               value={apiBase}
               onChange={(e) => setApiBase(e.target.value)}
-              className="font-mono-num w-56 rounded-md border border-[#D6D2C7] bg-[#FAF9F5] px-2.5 py-1 text-xs text-[#15181C] focus:border-[#1F4E79] focus:bg-white focus:outline-none"
+              className="font-mono-num w-52 rounded-md border border-[#D6D2C7] bg-[#FAF9F5] px-2.5 py-1 text-xs text-[#15181C] focus:border-[#1F4E79] focus:bg-white focus:outline-none"
               placeholder="http://127.0.0.1:8000"
             />
             <button
@@ -443,7 +670,7 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
             </button>
             {health && (
               <a
-                href={`${apiBase.replace(/\/+$/, '')}/docs`}
+                href={`${cleanedBase}/docs`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 rounded-md bg-[#1F4E79] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#163A5B]"
@@ -456,9 +683,9 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
         </div>
       </section>
 
-      {/* Upload Dropzone + Docker Quickstart */}
+      {/* Universal Input Grid */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Dropzone */}
+        {/* Universal File Uploader (PDF / Excel / CSV) */}
         <section
           onDragOver={(e) => {
             e.preventDefault();
@@ -471,16 +698,14 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
             const f = e.dataTransfer.files?.[0];
             if (f) handleUploadFile(f);
           }}
-          className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-8 text-center transition lg:col-span-7 ${
-            dragOver
-              ? 'border-[#1F4E79] bg-[#EBF3FA]'
-              : 'border-[#CFCAC0] bg-white hover:border-[#1F4E79]'
+          className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-7 text-center transition lg:col-span-7 ${
+            dragOver ? 'border-[#1F4E79] bg-[#EBF3FA]' : 'border-[#CFCAC0] bg-white hover:border-[#1F4E79]'
           }`}
         >
           <input
             ref={fileInputRef}
             type="file"
-            accept=".pdf,application/pdf"
+            accept=".pdf,.xlsx,.xlsm,.csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];
@@ -493,84 +718,130 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
             <Upload className="h-6 w-6" />
           </div>
           <h2 className="mt-3 text-base font-bold text-[#15181C]">
-            {en ? 'Drop Any China NEEQ Annual Report PDF Here' : '将任意新三板年报 PDF 拖入此处实时解析'}
+            {en ? 'Drop Any Financial Report: PDF · Excel (.xlsx) · CSV' : '拖入任意财报文件：PDF · Excel (.xlsx) · CSV'}
           </h2>
-          <p className="mt-1 max-w-md text-xs text-[#555C66]">
+          <p className="mt-1 max-w-lg text-xs text-[#555C66]">
             {en
-              ? 'Extracts consolidated Balance Sheet, Income Statement & Cash Flow via PyMuPDF + pdfplumber, detects CSRC 19-category sector, audits 7 red flags, and computes leak-free Cash-Gap risk.'
-              : '调用 PyMuPDF + pdfplumber 自动提取合并三大表，识别证监会 19 门类行业，计算 7 项审计红旗与去泄漏现金缺口风险评分。'}
+              ? 'Supports A-Share / BSE / NEEQ / English PDFs (auto-scales 万元/千元/$M), multi-sheet Wind/audit Excel workbooks, or stacked CSVs.'
+              : '兼容 A 股/北交所/新三板/英文 PDF（自动换算万元/千元/$M）、Wind/同花顺/审计多 Sheet Excel 及单表 CSV，自动识别中英文三大表科目。'}
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
             <button
-              disabled={uploading || !health}
+              disabled={busy || !health}
               onClick={() => fileInputRef.current?.click()}
               className="inline-flex items-center gap-1.5 rounded-md bg-[#1F4E79] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#163A5B] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Upload className="h-3.5 w-3.5" />
-              {uploading
-                ? en ? 'Parsing PDF (2–6s)...' : '正在解析三大表（约 2–6 秒）...'
-                : en ? 'Choose Annual Report PDF' : '选择年报 PDF 文件'}
+              {busy ? busyMsg || (en ? 'Processing...' : '解析中...') : en ? 'Upload PDF / Excel / CSV' : '上传 PDF / Excel / CSV'}
             </button>
 
+            {health && (
+              <>
+                <a
+                  href={`${cleanedBase}/api/template.xlsx?lang=en`}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#D6D2C7] bg-[#FAF9F5] px-3 py-2 text-xs font-medium text-[#334155] hover:border-[#0F766E] hover:text-[#0F766E]"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#0F766E]" />
+                  {en ? 'Excel Template (EN)' : '下载英文模板 (.xlsx)'}
+                </a>
+                <a
+                  href={`${cleanedBase}/api/template.xlsx?lang=zh`}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#D6D2C7] bg-[#FAF9F5] px-3 py-2 text-xs font-medium text-[#334155] hover:border-[#0F766E] hover:text-[#0F766E]"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#0F766E]" />
+                  {en ? 'Excel Template (中文)' : '下载中文模板 (.xlsx)'}
+                </a>
+              </>
+            )}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-[#EFECE4] pt-3 text-[11px]">
+            <span className="text-[#64748B]">{en ? 'Offline Previews (no backend needed):' : '离线示例（无需启动后端）：'}</span>
             <button
-              onClick={loadOfflinePreview}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#D6D2C7] bg-[#FAF9F5] px-3.5 py-2 text-xs font-semibold text-[#15181C] transition hover:border-[#0F766E] hover:text-[#0F766E]"
+              onClick={() => loadOfflinePreview('neeq')}
+              className="inline-flex items-center gap-1 rounded-full border border-[#D6D2C7] bg-[#FAF9F5] px-2.5 py-0.5 font-medium text-[#15181C] hover:border-[#1F4E79] hover:text-[#1F4E79]"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#0F766E]" />
-              {en ? 'Preview Sample Response (Offline)' : '查看离线示例返回（无需后端）'}
+              <Sparkles className="h-3 w-3 text-[#1F4E79]" />
+              {en ? 'CAS · 839944 (CNY)' : 'CAS · 839944 神州精工'}
+            </button>
+            <button
+              onClick={() => loadOfflinePreview('aapl')}
+              className="inline-flex items-center gap-1 rounded-full border border-[#D6D2C7] bg-[#FAF9F5] px-2.5 py-0.5 font-medium text-[#15181C] hover:border-[#0F766E] hover:text-[#0F766E]"
+            >
+              <Globe className="h-3 w-3 text-[#0F766E]" />
+              {en ? 'US GAAP · Apple Inc. (USD)' : 'US GAAP · Apple 10-K (USD)'}
             </button>
           </div>
 
-          {uploadError && (
+          {errorMsg && (
             <div className="mt-4 flex items-center gap-2 rounded-md border border-[#F5C2C2] bg-[#FEF2F2] px-3.5 py-2 text-xs text-[#B91C1C]">
               <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{uploadError}</span>
+              <span>{errorMsg}</span>
             </div>
           )}
         </section>
 
-        {/* Docker & OpenAPI Card */}
-        <section className="rounded-lg border border-[#E2DFD5] bg-white p-5 shadow-xs lg:col-span-5">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#0F766E]">
-            <Terminal className="h-3.5 w-3.5" />
-            {en ? 'One-Command Docker Deployment & OpenAPI' : 'Docker 一键容器部署与 OpenAPI 接口'}
-          </div>
-          <h3 className="mt-1 text-sm font-bold text-[#15181C]">
-            {en ? 'Self-Host UI + Live PDF Parser in 1 Command' : '一条命令启动完整前端 + 实时 PDF 解析服务'}
-          </h3>
-
-          <div className="mt-3 flex items-center justify-between rounded-md bg-[#181C22] px-3 py-2 text-xs text-[#F1F5F9]">
-            <code className="font-mono-num">{dockerCmd}</code>
-            <button onClick={copyDockerCmd} className="text-[#94A3B8] hover:text-white" title="Copy">
-              {copied ? <Check className="h-3.5 w-3.5 text-[#4ADE80]" /> : <Copy className="h-3.5 w-3.5" />}
-            </button>
-          </div>
-
-          <div className="mt-3 rounded-md border border-[#EAE7DE] bg-[#FAF9F5] p-3 text-[11px] leading-relaxed text-[#475569]">
-            <div className="font-semibold text-[#15181C]">{en ? 'Or run locally without Docker:' : '或无需 Docker 本地直启：'}</div>
-            <code className="font-mono-num mt-1 block text-[#1F4E79]">
-              pip install -r requirements-api.txt &amp;&amp; uvicorn api_server:app --port 8000
-            </code>
-          </div>
-
-          <div className="mt-3 space-y-1.5 text-[11px]">
-            <div className="font-semibold text-[#334155]">{en ? 'REST Endpoints (/docs Swagger UI):' : '内置 REST 接口（Swagger /docs）：'}</div>
-            <div className="font-mono-num flex justify-between border-b border-[#F0EDE5] py-1">
-              <span className="font-bold text-[#0F766E]">POST /api/analyze-pdf</span>
-              <span className="text-[#64748B]">{en ? 'Upload PDF → Tearsheet + Risk' : '上传 PDF → 体检与打分'}</span>
+        {/* Right Column: Live SEC EDGAR US Equity Lookup + Docker */}
+        <section className="flex flex-col justify-between space-y-4 rounded-lg border border-[#E2DFD5] bg-white p-5 shadow-xs lg:col-span-5">
+          <div>
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#0F766E]">
+              <Globe className="h-3.5 w-3.5" />
+              {en ? 'Live US Equity Lookup · Official SEC EDGAR XBRL' : '美股财报直查 · 官方 SEC EDGAR 10-K XBRL'}
             </div>
-            <div className="font-mono-num flex justify-between border-b border-[#F0EDE5] py-1">
-              <span className="font-bold text-[#1F4E79]">POST /api/score</span>
-              <span className="text-[#64748B]">{en ? 'Score custom ratios' : '自定义指标风险评分'}</span>
+            <h3 className="mt-1 text-sm font-bold text-[#15181C]">
+              {en ? 'Analyze Any US Public Company Directly via SEC 10-K' : '输入任意美股代码，直连 SEC 官方拉取最新 10-K 三大表'}
+            </h3>
+
+            <div className="mt-3 flex gap-2">
+              <input
+                type="text"
+                value={tickerInput}
+                onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && health && !busy) handleFetchSec(tickerInput);
+                }}
+                placeholder="AAPL, MSFT, NVDA..."
+                className="font-mono-num flex-1 rounded-md border border-[#D6D2C7] bg-[#FAF9F5] px-3 py-1.5 text-xs font-bold uppercase text-[#15181C] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+              />
+              <button
+                disabled={!health || busy}
+                onClick={() => handleFetchSec(tickerInput)}
+                className="rounded-md bg-[#0F766E] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0B5A54] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {en ? 'Fetch 10-K' : '拉取分析'}
+              </button>
             </div>
-            <div className="font-mono-num flex justify-between border-b border-[#F0EDE5] py-1">
-              <span className="font-bold text-[#475569]">GET /api/firms</span>
-              <span className="text-[#64748B]">{en ? 'Query 865-firm corpus' : '检索 865 家纯新三板库'}</span>
+
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {QUICK_US_TICKERS.map((tk) => (
+                <button
+                  key={tk}
+                  disabled={!health || busy}
+                  onClick={() => handleFetchSec(tk)}
+                  className="font-mono-num rounded border border-[#D6D2C7] bg-[#FAF9F5] px-2 py-0.5 text-[11px] font-semibold text-[#334155] hover:border-[#0F766E] hover:text-[#0F766E] disabled:opacity-45"
+                >
+                  {tk}
+                </button>
+              ))}
             </div>
-            <div className="font-mono-num flex justify-between py-1">
-              <span className="font-bold text-[#475569]">GET /api/health</span>
-              <span className="text-[#64748B]">{en ? 'Docker health probe' : '容器健康检查探针'}</span>
+          </div>
+
+          <div className="border-t border-[#ECE9E1] pt-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#334155]">
+              <Terminal className="h-3.5 w-3.5 text-[#1F4E79]" />
+              {en ? '1-Command Self-Hosted Docker Container:' : '一键启动本地容器（前端 + 万能解析 API）：'}
+            </div>
+            <div className="mt-1.5 flex items-center justify-between rounded-md bg-[#181C22] px-3 py-1.5 text-xs text-[#F1F5F9]">
+              <code className="font-mono-num">{dockerCmd}</code>
+              <button onClick={copyDockerCmd} className="text-[#94A3B8] hover:text-white" title="Copy">
+                {copied ? <Check className="h-3.5 w-3.5 text-[#4ADE80]" /> : <Copy className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+            <div className="font-mono-num mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10.5px] text-[#64748B]">
+              <span>POST /api/analyze-file</span>
+              <span>GET /api/sec/{'{ticker}'}</span>
+              <span>GET /api/template.xlsx</span>
             </div>
           </div>
         </section>
@@ -587,16 +858,25 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
                   {result.meta.stockCode}
                 </span>
                 <h2 className="text-lg font-bold text-[#15181C]">{result.meta.companyName}</h2>
-                <span className="rounded-full bg-[#F1EFE8] px-2.5 py-0.5 text-[11px] font-medium text-[#334155]">
-                  {en ? result.meta.sectorEn : result.meta.sectorZh}
-                  {result.meta.csrcLetter ? ` (CSRC ${result.meta.csrcLetter})` : ''}
+                <span className="rounded-full bg-[#EBF3FA] px-2.5 py-0.5 text-[11px] font-semibold text-[#1F4E79]">
+                  {result.meta.market}
                 </span>
-                <span className="rounded-full bg-[#E6F4F1] px-2.5 py-0.5 text-[11px] font-medium text-[#0F766E]">
-                  {industryLabel(result.meta.industryZh, lang)}
+                <span className="rounded-full bg-[#E6F4F1] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F766E]">
+                  {(result.meta.standard ?? 'CAS').replace('_', ' ')} · {curr}
                 </span>
+                {result.meta.csrcLetter && (
+                  <span className="rounded-full bg-[#F1EFE8] px-2.5 py-0.5 text-[11px] font-medium text-[#334155]">
+                    {en ? result.meta.sectorEn : result.meta.sectorZh} (CSRC {result.meta.csrcLetter})
+                  </span>
+                )}
+                {result.meta.unitMultiplier && result.meta.unitMultiplier !== 1 && (
+                  <span className="font-mono-num rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#B45309]">
+                    {result.meta.unitLabel} (×{result.meta.unitMultiplier.toLocaleString()})
+                  </span>
+                )}
               </div>
               <div className="font-mono-num mt-1 text-[11px] text-[#64748B]">
-                {result.meta.filename} · FY{result.meta.fiscalYear} · {result.meta.pageCount} pages · parsed in{' '}
+                {result.meta.filename} · FY{result.meta.fiscalYear} · {industryLabel(result.meta.industryZh, lang)} · parsed in{' '}
                 <b>{(result.meta.parseMs / 1000).toFixed(2)}s</b>
               </div>
             </div>
@@ -628,7 +908,7 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <div className="rounded border border-[#EAE7DE] bg-[#FAF9F5] p-3">
               <div className="text-[10.5px] uppercase text-[#64748B]">{en ? 'Revenue' : '营业收入'}</div>
-              <div className="font-mono-num mt-0.5 text-base font-bold">{fmtCny(result.firm.rev, lang)}</div>
+              <div className="font-mono-num mt-0.5 text-base font-bold">{fmtMoney(result.firm.rev, curr, lang)}</div>
             </div>
             <div className="rounded border border-[#EAE7DE] bg-[#FAF9F5] p-3">
               <div className="text-[10.5px] uppercase text-[#64748B]">{en ? 'Gross Margin' : '毛利率'}</div>
@@ -640,7 +920,7 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
             </div>
             <div className="rounded border border-[#EAE7DE] bg-[#FAF9F5] p-3">
               <div className="text-[10.5px] uppercase text-[#64748B]">{en ? 'Net Profit' : '净利润'}</div>
-              <div className="font-mono-num mt-0.5 text-base font-bold">{fmtCny(result.firm.np, lang)}</div>
+              <div className="font-mono-num mt-0.5 text-base font-bold">{fmtMoney(result.firm.np, curr, lang)}</div>
             </div>
             <div className="rounded border border-[#EAE7DE] bg-[#FAF9F5] p-3">
               <div className="text-[10.5px] uppercase text-[#64748B]">{en ? 'Operating CF' : '经营现金流'}</div>
@@ -649,7 +929,7 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
                   (result.firm.ocf ?? 0) < 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'
                 }`}
               >
-                {fmtCny(result.firm.ocf, lang)}
+                {fmtMoney(result.firm.ocf, curr, lang)}
               </div>
             </div>
           </div>
@@ -658,24 +938,24 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="rounded-md border border-[#ECE9E1] p-3.5">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#334155]">
-                {en ? 'Extracted P&L Waterfall Bridge (¥M)' : '解析利润表瀑布桥（百万元）'}
+                {en ? `Extracted P&L Waterfall Bridge (${curr})` : `解析利润表瀑布桥（${curr}）`}
               </h3>
-              <EChart option={waterfallOpt} height={220} />
+              <EChart option={waterfallOpt} height={225} />
             </div>
             <div className="rounded-md border border-[#ECE9E1] p-3.5">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#334155]">
                 {en ? 'Live Cash-Gap Log-Odds Attribution (β × z)' : '实时现金缺口对数几率归因（β × z）'}
               </h3>
-              <EChart option={riskOpt} height={220} />
+              <EChart option={riskOpt} height={225} />
             </div>
           </div>
 
-          {/* 7-Rule Audit Matrix */}
+          {/* 7-Rule Standard-Aware Audit Matrix */}
           <div>
             <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#334155]">
               {en
-                ? `7-Rule Financial Audit Scorecard (${result.firm.nFlags} Triggered)`
-                : `7 项财务红旗审计结果（触发 ${result.firm.nFlags} 项）`}
+                ? `7-Rule Standard-Aware Audit Scorecard (${result.firm.nFlags} Triggered · Undisclosed Items Stay N/A)`
+                : `7 项跨准则审计红旗（触发 ${result.firm.nFlags} 项 · 准则未披露项自动记 N/A 不误报）`}
             </h3>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
               {FLAG_SPECS.map((item) => {
@@ -714,19 +994,19 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
             </div>
           </div>
 
-          {/* Raw Extracted Statements Table Inspector */}
+          {/* Extracted Statements Inspector */}
           <div className="rounded-md border border-[#ECE9E1] p-3.5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <FileText className="h-4 w-4 text-[#1F4E79]" />
                 <span className="text-xs font-bold text-[#15181C]">
-                  {en ? 'Extracted Consolidated Statements' : '解析提取的合并三大表明细'}
+                  {en ? 'Normalized Consolidated Statements' : '标准化提取的合并三大表明细'}
                 </span>
                 {(
                   [
-                    ['income_statement', en ? 'Income Statement' : '合并利润表'],
-                    ['balance_sheet', en ? 'Balance Sheet' : '合并资产负债表'],
-                    ['cash_flow', en ? 'Cash Flow' : '合并现金流量表'],
+                    ['income_statement', en ? 'Income Statement' : '利润表'],
+                    ['balance_sheet', en ? 'Balance Sheet' : '资产负债表'],
+                    ['cash_flow', en ? 'Cash Flow' : '现金流量表'],
                   ] as const
                 ).map(([key, label]) => (
                   <button
@@ -789,7 +1069,7 @@ export function PdfUploadTab({ data, lang }: PdfUploadTabProps) {
               </div>
             ) : (
               <div className="py-6 text-center text-xs text-[#64748B]">
-                {en ? 'Statement not extracted.' : '未提取到该报表。'}
+                {en ? 'Statement not present.' : '未提取到该报表。'}
               </div>
             )}
           </div>

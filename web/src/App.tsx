@@ -24,7 +24,7 @@ const TABS: { id: TabId; en: string; zh: string; icon: typeof LayoutDashboard }[
   { id: 'statlab', en: 'Statistical & DuPont Lab', zh: '统计与杜邦实验室', icon: FlaskConical },
   { id: 'riskmodel', en: 'Risk Model & Simulator', zh: '风险模型与模拟器', icon: Cpu },
   { id: 'sql', en: 'SQL Warehouse', zh: 'SQL 数仓工作台', icon: Database },
-  { id: 'upload', en: 'Live PDF Parser (API)', zh: '实时 PDF 解析（API）', icon: Upload },
+  { id: 'upload', en: 'Universal Analyzer (PDF / Excel / SEC)', zh: '万能财报解析（PDF / Excel / 美股）', icon: Upload },
 ];
 
 export default function App() {
@@ -62,7 +62,7 @@ export default function App() {
                   {en ? 'NEEQ Financial Research Workbench' : '新三板（NEEQ）财报数据与风险研究工作台'}
                 </h1>
                 <span className="font-mono-num hidden rounded-full border border-[#D6D2C7] bg-[#FAF9F5] px-2 py-0.5 text-[10.5px] font-semibold text-[#475569] sm:inline-block">
-                  v0.6.0
+                  v0.7.0
                 </span>
               </div>
               <p className="mt-0.5 text-[11.5px] text-[#555C66]">

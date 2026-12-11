@@ -31,20 +31,26 @@ import pandas as pd
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from company_metrics import build_company_metrics, market_from_code
+from company_metrics import build_company_metrics, detect_financial_institution, market_from_code
 from industry_groups import classify_folder
 from pdf_parser import PDFParser
 from sector_extractor import extract_sector_from_pdf
+from statement_adapters import (
+    fetch_sec_edgar_statements,
+    generate_excel_template_bytes,
+    parse_spreadsheet_bytes,
+)
 from warehouse_builder import INDUSTRY_EN_MAP, SECTOR_EN_MAP, _clean_bool, _clean_val
 
 ROOT_DIR = Path(__file__).resolve().parent
 BUNDLE_PATH = ROOT_DIR / "web" / "public" / "data" / "neeq_workbench.json"
 WEB_DIST_DIR = ROOT_DIR / "web" / "dist"
 
-API_VERSION = "0.6.0"
+API_VERSION = "0.7.0"
 MAX_UPLOAD_MB = int(os.getenv("NEEQ_MAX_UPLOAD_MB", "50"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 
@@ -73,6 +79,7 @@ class HealthResponse(BaseModel):
     modelLoaded: bool
     maxUploadMb: int
     staticUiMounted: bool
+    supportedFormats: list[str] = Field(default_factory=lambda: ["pdf", "xlsx", "csv", "sec-edgar"])
 
 
 class ScoreRequest(BaseModel):
@@ -128,6 +135,11 @@ class ParseMeta(BaseModel):
     sectorEn: str
     industryZh: str
     industryEn: str
+    sourceFormat: str = "pdf"
+    currency: str = "CNY"
+    standard: str = "CAS"
+    unitLabel: str = "元"
+    unitMultiplier: float = 1.0
 
 
 class AnalyzePdfResponse(BaseModel):
@@ -351,45 +363,57 @@ def _row_to_firm_dict(
     }
 
 
-def analyze_pdf_sync(pdf_path: Path, filename: str) -> AnalyzePdfResponse:
-    """Synchronous PDF parse -> metrics -> CSRC classification -> risk scoring."""
-    t0 = time.perf_counter()
-    warnings: list[str] = []
-
-    stock_code, company_name, fiscal_year, page_count = infer_pdf_identity(pdf_path, filename)
-    csrc_letter, csrc_folder = extract_sector_from_pdf(str(pdf_path))
-    if csrc_folder:
-        cls_info = classify_folder(csrc_folder)
-        sec_code = cls_info["sector"]
-        sec_zh = cls_info["sector_label"]
-        ind_zh = cls_info["group"]
-    else:
-        sec_code, sec_zh, ind_zh = "unfiled", "未归档", "其他"
-        warnings.append("Could not detect official CSRC industry classification in cover pages; defaulted to Other.")
-
-    parser = PDFParser()
-    parsed = parser.parse_pdf(str(pdf_path))
-
+def evaluate_parsed_statements(
+    parsed: dict[str, pd.DataFrame | None],
+    *,
+    filename: str,
+    stock_code: str,
+    company_name: str,
+    fiscal_year: int,
+    page_count: int,
+    t0: float,
+    csrc_letter: str | None,
+    sec_code: str,
+    sec_zh: str,
+    ind_zh: str,
+    source_format: str = "pdf",
+    currency: str = "CNY",
+    standard: str = "CAS",
+    unit_label: str = "元",
+    unit_multiplier: float = 1.0,
+    warnings: list[str] | None = None,
+) -> AnalyzePdfResponse:
+    """Run company_metrics, financial-institution check, and risk scoring on 3 statements."""
+    warnings = list(warnings or [])
     statements: dict[str, StatementPreview] = {}
     for key in ("balance_sheet", "income_statement", "cash_flow"):
         df = parsed.get(key)
         statements[key] = _preview_df(df)
         if df is None or df.empty:
-            warnings.append(f"Statement '{key}' could not be extracted from this PDF.")
+            warnings.append(f"Statement '{key}' was not present in this filing.")
+
+    if detect_financial_institution(parsed.get("income_statement")):
+        warnings.append(
+            "Detected bank / insurer income-statement structure (Net Interest Income / Premiums without COGS). "
+            "Industrial metrics like Gross Margin, DSO, and DIO are intentionally omitted."
+        )
+
+    safe_name = re.sub(r'[\\/:*?"<>|_\s]+', "", company_name) or "UploadedFirm"
+    safe_code = re.sub(r'[\\/:*?"<>|_\s]+', "", stock_code) or "000000"
 
     with tempfile.TemporaryDirectory() as tmp_csv_dir:
         exported_any = False
         for key, label in STATEMENT_FILE_LABELS.items():
             df = parsed.get(key)
             if df is not None and not df.empty:
-                out_csv = Path(tmp_csv_dir) / f"{stock_code}_{company_name}_{fiscal_year}_{label}.csv"
+                out_csv = Path(tmp_csv_dir) / f"{safe_code}_{safe_name}_{fiscal_year}_{label}.csv"
                 df.to_csv(out_csv, index=False, encoding="utf-8-sig")
                 exported_any = True
 
         if not exported_any:
             raise HTTPException(
                 status_code=422,
-                detail="No financial statement tables (Balance Sheet / Income Statement / Cash Flow) could be extracted from this PDF.",
+                detail="No financial statement tables (Balance Sheet / Income Statement / Cash Flow) could be extracted.",
             )
 
         metrics_df = build_company_metrics(tmp_csv_dir, min_revenue=0.0, neeq_only=False)
@@ -400,11 +424,18 @@ def analyze_pdf_sync(pdf_path: Path, filename: str) -> AnalyzePdfResponse:
             )
 
     row = metrics_df.iloc[0]
-    firm_dict = _row_to_firm_dict(row, stock_code, company_name, fiscal_year, ind_zh, sec_code, sec_zh)
+    firm_dict = _row_to_firm_dict(row, safe_code, company_name, fiscal_year, ind_zh, sec_code, sec_zh)
 
-    if firm_dict["market"] != "NEEQ":
+    if unit_multiplier != 1.0:
+        warnings.append(f"Detected reporting unit '{unit_label}'; amounts automatically scaled ×{int(unit_multiplier):,} to base {currency}.")
+
+    if standard in ("US_GAAP", "IFRS"):
         warnings.append(
-            f"Detected stock code {stock_code} belongs to {firm_dict['market']} rather than NEEQ (43/83/87); metrics are still computed."
+            f"Accounting standard: {standard.replace('_', ' ')} ({currency}). CAS-specific flags without direct disclosure (e.g. Sales Cash / Other Income) remain N/A."
+        )
+    elif firm_dict["market"] != "NEEQ":
+        warnings.append(
+            f"Detected venue '{firm_dict['market']}' ({safe_code}); all CAS ratios and red flags computed using the unified industrial framework."
         )
 
     risk = score_cash_gap_features(
@@ -430,7 +461,7 @@ def analyze_pdf_sync(pdf_path: Path, filename: str) -> AnalyzePdfResponse:
     return AnalyzePdfResponse(
         meta=ParseMeta(
             filename=filename,
-            stockCode=stock_code,
+            stockCode=safe_code,
             companyName=company_name,
             fiscalYear=fiscal_year,
             market=firm_dict["market"],
@@ -442,6 +473,11 @@ def analyze_pdf_sync(pdf_path: Path, filename: str) -> AnalyzePdfResponse:
             sectorEn=SECTOR_EN_MAP.get(sec_code, sec_zh),
             industryZh=ind_zh,
             industryEn=INDUSTRY_EN_MAP.get(ind_zh, "Other Sectors"),
+            sourceFormat=source_format,
+            currency=currency,
+            standard=standard,
+            unitLabel=unit_label,
+            unitMultiplier=float(unit_multiplier),
         ),
         firm=firm_dict,
         statements=statements,
@@ -449,6 +485,120 @@ def analyze_pdf_sync(pdf_path: Path, filename: str) -> AnalyzePdfResponse:
         industryMedian=ind_med,
         dupontPeer=dup_peer,
         warnings=warnings,
+    )
+
+
+def analyze_pdf_sync(pdf_path: Path, filename: str) -> AnalyzePdfResponse:
+    """Synchronous PDF parse (CAS / IFRS / US GAAP) -> unit scale -> metrics -> risk scoring."""
+    t0 = time.perf_counter()
+    warnings: list[str] = []
+
+    stock_code, company_name, fiscal_year, page_count = infer_pdf_identity(pdf_path, filename)
+    csrc_letter, csrc_folder = extract_sector_from_pdf(str(pdf_path))
+    if csrc_folder:
+        cls_info = classify_folder(csrc_folder)
+        sec_code = cls_info["sector"]
+        sec_zh = cls_info["sector_label"]
+        ind_zh = cls_info["group"]
+    else:
+        sec_code, sec_zh, ind_zh = "unfiled", "未归档", "其他"
+        warnings.append("Official CSRC sector not found on cover pages; defaulted to Other Sectors.")
+
+    parser = PDFParser()
+    parsed = parser.parse_pdf(str(pdf_path), normalize_units=True)
+
+    # Pick detected unit/currency metadata from income_statement (or first extracted statement)
+    ref_df = parsed.get("income_statement")
+    if ref_df is None:
+        ref_df = next((d for d in parsed.values() if d is not None), None)
+    mult = float(ref_df.attrs.get("unit_multiplier", 1.0)) if ref_df is not None else 1.0
+    u_label = str(ref_df.attrs.get("unit_label", "元")) if ref_df is not None else "元"
+    curr = str(ref_df.attrs.get("currency", "CNY")) if ref_df is not None else "CNY"
+    standard = "US_GAAP" if curr == "USD" else ("IFRS" if curr in ("HKD", "EUR") else "CAS")
+
+    return evaluate_parsed_statements(
+        parsed,
+        filename=filename,
+        stock_code=stock_code,
+        company_name=company_name,
+        fiscal_year=fiscal_year,
+        page_count=page_count,
+        t0=t0,
+        csrc_letter=csrc_letter,
+        sec_code=sec_code,
+        sec_zh=sec_zh,
+        ind_zh=ind_zh,
+        source_format="pdf",
+        currency=curr,
+        standard=standard,
+        unit_label=u_label,
+        unit_multiplier=mult,
+        warnings=warnings,
+    )
+
+
+def analyze_spreadsheet_sync(raw_bytes: bytes, filename: str) -> AnalyzePdfResponse:
+    """Synchronous Excel (.xlsx) or CSV 3-statement parse -> metrics -> risk scoring."""
+    t0 = time.perf_counter()
+    try:
+        res = parse_spreadsheet_bytes(raw_bytes, filename)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to parse spreadsheet: {exc}") from exc
+
+    stem = Path(filename).stem
+    code_m = _FILENAME_CODE_RE.search(stem)
+    year_m = _FILENAME_YEAR_RE.search(stem)
+    stock_code = code_m.group(1) if code_m else re.sub(r"[^A-Za-z0-9]+", "", stem)[:10].upper() or "UPLOAD"
+    fiscal_year = int(year_m.group(1)) if year_m else 2025
+    company_name = stem[:28]
+
+    return evaluate_parsed_statements(
+        res["statements"],
+        filename=filename,
+        stock_code=stock_code,
+        company_name=company_name,
+        fiscal_year=fiscal_year,
+        page_count=sum(1 for df in res["statements"].values() if df is not None),
+        t0=t0,
+        csrc_letter=None,
+        sec_code="unfiled",
+        sec_zh="自定义上传",
+        ind_zh="其他",
+        source_format=Path(filename).suffix.lstrip(".").lower(),
+        currency=res["currency"],
+        standard=res["standard"],
+        unit_label=res["unit_label"],
+        unit_multiplier=res["unit_multiplier"],
+    )
+
+
+def analyze_sec_ticker_sync(ticker: str) -> AnalyzePdfResponse:
+    """Fetch official SEC EDGAR 10-K XBRL facts for a US ticker and run the full analytics engine."""
+    t0 = time.perf_counter()
+    try:
+        sec = fetch_sec_edgar_statements(ticker)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"SEC EDGAR fetch failed: {exc}") from exc
+
+    return evaluate_parsed_statements(
+        sec["statements"],
+        filename=f"SEC EDGAR 10-K XBRL · CIK {sec['cik']}",
+        stock_code=sec["ticker"],
+        company_name=sec["entity_name"],
+        fiscal_year=sec["fiscal_year"],
+        page_count=3,
+        t0=t0,
+        csrc_letter=None,
+        sec_code="unfiled",
+        sec_zh="美股 SEC 10-K",
+        ind_zh="其他",
+        source_format="sec_edgar",
+        currency="USD",
+        standard="US_GAAP",
+        unit_label="USD",
+        unit_multiplier=1.0,
     )
 
 
@@ -571,11 +721,11 @@ def score_firm_ratios(payload: ScoreRequest) -> RiskPrediction:
     return res
 
 
-@app.post("/api/analyze-pdf", response_model=AnalyzePdfResponse, tags=["PDF Analyzer"])
-async def analyze_pdf(file: UploadFile = File(..., description="Any China NEEQ annual-report PDF")) -> AnalyzePdfResponse:
+@app.post("/api/analyze-pdf", response_model=AnalyzePdfResponse, tags=["Universal Analyzer"])
+async def analyze_pdf(file: UploadFile = File(..., description="Any China NEEQ / A-Share / BSE or English annual-report PDF")) -> AnalyzePdfResponse:
     filename = file.filename or "uploaded_report.pdf"
     if not filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only .pdf files are accepted.")
+        raise HTTPException(status_code=400, detail="Only .pdf files are accepted on /api/analyze-pdf. Use /api/analyze-file for Excel/CSV.")
 
     raw_bytes = await file.read()
     if len(raw_bytes) == 0:
@@ -589,6 +739,51 @@ async def analyze_pdf(file: UploadFile = File(..., description="Any China NEEQ a
         tmp_pdf = Path(tmp_dir) / "upload.pdf"
         tmp_pdf.write_bytes(raw_bytes)
         return await run_in_threadpool(analyze_pdf_sync, tmp_pdf, filename)
+
+
+@app.post("/api/analyze-file", response_model=AnalyzePdfResponse, tags=["Universal Analyzer"])
+async def analyze_universal_file(
+    file: UploadFile = File(..., description="Upload .pdf (CAS / IFRS / US GAAP), multi-sheet .xlsx, or .csv statements"),
+) -> AnalyzePdfResponse:
+    filename = file.filename or "uploaded_report.xlsx"
+    ext = Path(filename).suffix.lower()
+    if ext not in (".pdf", ".xlsx", ".xlsm", ".csv"):
+        raise HTTPException(status_code=400, detail="Unsupported format. Allowed: .pdf, .xlsx, .csv.")
+
+    raw_bytes = await file.read()
+    if len(raw_bytes) == 0:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail=f"File exceeds {MAX_UPLOAD_MB} MB upload limit.")
+
+    if ext == ".pdf":
+        if not raw_bytes[:5].startswith(b"%PDF-"):
+            raise HTTPException(status_code=400, detail="Invalid PDF file: missing %PDF- magic header.")
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_pdf = Path(tmp_dir) / "upload.pdf"
+            tmp_pdf.write_bytes(raw_bytes)
+            return await run_in_threadpool(analyze_pdf_sync, tmp_pdf, filename)
+
+    return await run_in_threadpool(analyze_spreadsheet_sync, raw_bytes, filename)
+
+
+@app.get("/api/sec/{ticker}", response_model=AnalyzePdfResponse, tags=["Universal Analyzer"])
+async def analyze_sec_edgar(ticker: str) -> AnalyzePdfResponse:
+    cleaned = ticker.strip().upper()
+    if not re.fullmatch(r"[A-Z]{1,5}(?:[.-][A-Z])?", cleaned):
+        raise HTTPException(status_code=400, detail="Invalid US ticker format (e.g. AAPL, MSFT, NVDA, BRK-B).")
+    return await run_in_threadpool(analyze_sec_ticker_sync, cleaned)
+
+
+@app.get("/api/template.xlsx", tags=["Universal Analyzer"])
+def download_excel_template(lang: str = Query(default="en", pattern="^(en|zh)$")) -> Response:
+    content = generate_excel_template_bytes(lang=lang)
+    fname = f"financial_statements_template_{lang}.xlsx"
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
 
 
 # Mount static frontend bundle last (for all-in-one Docker deployment)

@@ -1,7 +1,7 @@
 {
   "name": "neeq-financial-workbench",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "copy-wasm": "node -e \"const fs=require('fs');fs.mkdirSync('public/wasm',{recursive:true});for(const f of ['sql-wasm.wasm','sql-wasm-browser.wasm']){if(fs.existsSync('node_modules/sql.js/dist/'+f))fs.copyFileSync('node_modules/sql.js/dist/'+f,'public/wasm/'+f);}\"",

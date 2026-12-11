@@ -31,6 +31,8 @@ class PDFParser:
                 '非流动负债', '合同负债', '所有者权益', '股东权益', '应付账款',
                 '应收账款', '固定资产', '负债合计', '未分配利润', '资本公积',
                 '盈余公积', '实收资本', '股本', '负债和所有者权益', '负债和股东权益',
+                'total assets', 'current assets', 'current liabilities', 'accounts receivable',
+                'accounts payable', 'cash and cash equivalents', 'stockholders', 'shareholders',
             ],
             'negative': [
                 '营业收入', '营业总收入', '经营活动产生的现金流量',
@@ -44,6 +46,8 @@ class PDFParser:
                 '公允价值变动', '信用减值', '资产减值', '营业外收入',
                 '所得税费用', '持续经营净利润', '综合收益', '基本每股收益',
                 '稀释每股收益', '销售费用', '管理费用', '研发费用', '财务费用',
+                'total revenue', 'net sales', 'cost of sales', 'cost of revenue',
+                'gross profit', 'operating income', 'net income', 'earnings per share',
             ],
             'negative': [
                 '合同负债', '持有待售负债', '货币资金', '资产总计',
@@ -57,6 +61,8 @@ class PDFParser:
                 '购买商品', '现金及现金等价物', '收回投资', '购建固定资产',
                 '吸收投资', '取得借款', '偿还债务', '支付给职工',
                 '支付的各项税费', '现金流量净额', '期末现金及现金等价物',
+                'operating activities', 'investing activities', 'financing activities',
+                'net cash provided', 'net cash used',
             ],
             'negative': [
                 '营业收入', '营业总收入', '资产总计', '合同负债',
@@ -83,31 +89,88 @@ class PDFParser:
         'cash_flow': ('期末现金及现金等价物余额',),
     }
     
-    # 三大报表的识别特征
+    # 三大报表的识别特征（兼容中文 CAS 与英文 IFRS/US GAAP 年报）
     STATEMENT_MARKERS = {
         'balance_sheet': {
-            'title': ['合并资产负债表', '资产负债表'],
+            'title': ['合并资产负债表', '资产负债表', 'consolidated balance sheet', 'consolidated statements of financial position'],
             'headers': [
                 '期末余额', '期初余额', '期末数', '期初数',
-                '年12月31日', '年末余额', '年初余额',
+                '年12月31日', '年末余额', '年初余额', 'total assets', 'current assets',
             ],
         },
         'income_statement': {
-            'title': ['合并利润表', '利润表'],
-            'headers': ['本期金额', '上期金额', '营业收入', '营业总收入', '营业成本', '净利润'],
+            'title': ['合并利润表', '利润表', 'consolidated statements of operations', 'consolidated statements of income', 'consolidated income statement'],
+            'headers': ['本期金额', '上期金额', '营业收入', '营业总收入', '营业成本', '净利润', 'total revenue', 'net sales', 'net income'],
         },
         'cash_flow': {
-            'title': ['合并现金流量表', '现金流量表'],
-            'headers': ['本期金额', '上期金额', '经营活动', '投资活动', '筹资活动'],
+            'title': ['合并现金流量表', '现金流量表', 'consolidated statements of cash flows', 'consolidated statement of cash flows'],
+            'headers': ['本期金额', '上期金额', '经营活动', '投资活动', '筹资活动', 'operating activities', 'investing activities'],
         },
     }
-    
-    def parse_pdf(self, pdf_path):
+
+    @staticmethod
+    def detect_statement_unit(text):
+        """Detect reporting unit multiplier and currency from statement page header text."""
+        if not text:
+            return 1.0, '元', 'CNY'
+        head = text[:2000]
+        compact = re.sub(r'\s+', '', head)
+        low = head.lower()
+
+        currency = 'CNY'
+        if any(k in low for k in ('us$', 'usd', 'u.s. dollar', 'in millions, except', 'dollars in')):
+            currency = 'USD'
+        elif any(k in low for k in ('hk$', 'hkd', 'hong kong dollar', '港元', '港币')):
+            currency = 'HKD'
+        elif any(k in low for k in ('eur', '€', '欧元')):
+            currency = 'EUR'
+
+        # Chinese explicit unit headers: 单位：万元 / 单位:千元 / 单位：百万元 / 单位：亿元
+        m_zh = re.search(r'(?:单位|币种)[：:\s]*(?:人民币|美元|港元|港币)?\s*(亿元|百万元|万元|千元|元)', compact)
+        if m_zh:
+            u = m_zh.group(1)
+            scale_map = {'元': 1.0, '千元': 1e3, '万元': 1e4, '百万元': 1e6, '亿元': 1e8}
+            return scale_map[u], u, currency
+
+        # English scale headers: (in millions), (in thousands), US$'000, RMB'000
+        if re.search(r'\bin\s+billions\b', low):
+            return 1e9, 'billions', currency
+        if re.search(r'\bin\s+millions\b', low):
+            return 1e6, 'millions', currency
+        if re.search(r"\bin\s+thousands\b|(?:us|hk|rmb|cny)?\$?['’]000\b", low):
+            return 1e3, 'thousands', currency
+        return 1.0, ('units' if currency != 'CNY' else '元'), currency
+
+    @staticmethod
+    def scale_statement_dataframe(df, multiplier):
+        """Multiply numeric columns of a statement DataFrame by ``multiplier`` (skips EPS rows)."""
+        if df is None or df.empty or not multiplier or multiplier == 1.0:
+            return df
+        scaled = df.copy()
+        item_col = scaled.columns[0]
+        eps_mask = scaled[item_col].astype(str).str.contains(
+            '每股收益|earnings per share|basic|diluted', case=False, na=False
+        )
+        for col in scaled.columns[1:]:
+            out = []
+            for idx, val in enumerate(scaled[col].tolist()):
+                if eps_mask.iloc[idx]:
+                    out.append(val)
+                    continue
+                if isinstance(val, (int, float)) and not pd.isna(val):
+                    out.append(float(val) * multiplier)
+                else:
+                    out.append(val)
+            scaled[col] = out
+        return scaled
+
+    def parse_pdf(self, pdf_path, normalize_units=False):
         """
         解析PDF，提取三大报表
         先用 pdfplumber (lines策略)，数据不足时回退到 pymupdf 文本解析
         :param pdf_path: PDF文件路径
-        :return: 字典，包含三大报表的pandas DataFrame
+        :param normalize_units: 若为 True，检测表头「单位：万元/千元/millions」并自动换算为基准货币元/美元
+        :return: 字典，包含三大报表的pandas DataFrame（attrs 携带 unit_multiplier / unit_label / currency）
         """
         result = {
             'balance_sheet': None,
@@ -200,11 +263,22 @@ class PDFParser:
                                 logger.warning(f'{stmt_type} OCR也无法提取有效数据，舍弃该表 / All methods failed')
                                 df = None
                     
-                    result[stmt_type] = df
                     if df is not None:
-                        logger.info(f'{stmt_type} 解析成功: {len(df)}行数据')
+                        page_text = ''
+                        try:
+                            page_text = pdf.pages[start_page - 1].extract_text() or ''
+                        except Exception:
+                            pass
+                        mult, u_label, curr = self.detect_statement_unit(page_text)
+                        if normalize_units and mult != 1.0:
+                            df = self.scale_statement_dataframe(df, mult)
+                        df.attrs['unit_multiplier'] = mult
+                        df.attrs['unit_label'] = u_label
+                        df.attrs['currency'] = curr
+                        logger.info(f'{stmt_type} 解析成功: {len(df)}行数据 (unit={u_label}, mult={mult}, curr={curr})')
                     else:
                         logger.warning(f'{stmt_type} 未找到有效数据')
+                    result[stmt_type] = df
                             
         except Exception as e:
             logger.error(f'PDF解析失败: {pdf_path}, 错误: {e}', exc_info=True)
@@ -349,13 +423,25 @@ class PDFParser:
         # 取"项目"列的前20个值
         items = [str(v).strip() for v in df.iloc[:20, 0].tolist() if v and str(v).strip()]
         
-        # 资产负债表特征项
-        bs_items = ['货币资金', '流动资产', '应收账款', '存货', '固定资产',
-                     '资产总计', '短期借款', '应付账款', '负债合计', '所有者权益']
-        # 利润表特征项
-        is_items = ['营业收入', '营业成本', '利润总额', '净利润', '营业利润', '营业总收入', '研发费用']
-        # 现金流量表特征项
-        cf_items = ['经营活动', '投资活动', '筹资活动', '销售商品', '现金及现金等价物']
+        # 资产负债表特征项（中英文兼容）
+        bs_items = [
+            '货币资金', '流动资产', '应收账款', '存货', '固定资产',
+            '资产总计', '短期借款', '应付账款', '负债合计', '所有者权益',
+            'cash and cash equivalents', 'total assets', 'current assets',
+            'accounts receivable', 'total liabilities', 'stockholders', 'shareholders',
+        ]
+        # 利润表特征项（中英文兼容）
+        is_items = [
+            '营业收入', '营业成本', '利润总额', '净利润', '营业利润', '营业总收入', '研发费用',
+            'total revenue', 'net sales', 'revenue', 'cost of sales', 'cost of revenue',
+            'operating income', 'net income', 'gross profit',
+        ]
+        # 现金流量表特征项（中英文兼容）
+        cf_items = [
+            '经营活动', '投资活动', '筹资活动', '销售商品', '现金及现金等价物',
+            'operating activities', 'investing activities', 'financing activities',
+            'net cash provided', 'net cash used',
+        ]
         
         check_map = {
             'balance_sheet': bs_items,
@@ -364,7 +450,7 @@ class PDFParser:
         }
         
         check_items = check_map.get(stmt_type, [])
-        items_text = ' '.join(items)
+        items_text = ' '.join(items).lower()
         match_count = sum(1 for item in check_items if item in items_text)
         
         if match_count < 2:
@@ -382,14 +468,12 @@ class PDFParser:
 
     def _has_valid_revenue(self, df):
         """
-        检查利润表中"营业收入/营业总收入"行是否带有至少一个有效数值
-        :param df: 已清洗（金额列已解析为数字）的利润表DataFrame
-        :return: bool
+        检查利润表中"营业收入/营业总收入/Total Revenue/Net Sales"行是否带有至少一个有效数值
         """
-        revenue_keywords = ('营业总收入', '营业收入')
+        revenue_keywords = ('营业总收入', '营业收入', 'total revenue', 'total net sales', 'revenues', 'net sales', 'revenue')
         
         for _, row in df.iterrows():
-            item = str(row.iloc[0]) if row.iloc[0] is not None else ''
+            item = str(row.iloc[0]).lower() if row.iloc[0] is not None else ''
             if not any(k in item for k in revenue_keywords):
                 continue
             for value in row.iloc[1:]:
@@ -457,6 +541,7 @@ class PDFParser:
         if not text or self._is_audit_or_toc_page(text):
             return False
 
+        low = text.lower()
         if stmt_type == 'balance_sheet':
             if '较上年期末' in text and '合并资产负债表' not in text:
                 return False
@@ -467,7 +552,15 @@ class PDFParser:
             has_body = '货币资金' in text and (
                 '流动资产' in text or '年12月31日' in text
             )
-            return has_title and has_body
+            if has_title and has_body:
+                return True
+            if (
+                any(t in low for t in ('consolidated balance sheet', 'statements of financial position'))
+                and 'total assets' in low
+                and ('current assets' in low or 'cash and cash equivalents' in low)
+            ):
+                return True
+            return False
 
         if stmt_type == 'income_statement':
             if '合并利润表' in text:
@@ -476,6 +569,11 @@ class PDFParser:
                 return True
             if '一、营业总收入' in text or '一、营业收入' in text:
                 return '合并现金流量表' not in text
+            if (
+                any(t in low for t in ('consolidated statements of operations', 'consolidated statements of income', 'consolidated income statement'))
+                and any(k in low for k in ('total revenue', 'net sales', 'revenues', 'net income'))
+            ):
+                return True
             return False
 
         if stmt_type == 'cash_flow':
@@ -487,6 +585,11 @@ class PDFParser:
                 '现金流量表' in text
                 and '销售商品、提供劳务收到的现金' in text
                 and '关键审计事项' not in text
+            ):
+                return True
+            if (
+                any(t in low for t in ('consolidated statements of cash flows', 'consolidated statement of cash flows'))
+                and 'operating activities' in low
             ):
                 return True
             return False
@@ -509,9 +612,9 @@ class PDFParser:
         sample = ' '.join(
             ' '.join(self._clean_cell(c) for c in row)
             for row in table
-        )
-        pos = sum(1 for kw in keywords['positive'] if kw in sample)
-        neg = sum(1 for kw in keywords['negative'] if kw in sample)
+        ).lower()
+        pos = sum(1 for kw in keywords['positive'] if kw.lower() in sample)
+        neg = sum(1 for kw in keywords['negative'] if kw.lower() in sample)
         if pos < 1 or pos <= neg:
             return False
 
@@ -609,14 +712,24 @@ class PDFParser:
         amount_idxs = [i for i, kind in enumerate(kinds) if kind == 'amount']
 
         if len(amount_idxs) > 2:
-            # 当存在稀疏伪数字列时，取数值最密的两列并保持从左到右顺序（本期/上期）
-            def _num_count(col_idx):
-                return sum(
-                    1 for r in rows
-                    if col_idx < len(r) and isinstance(self._parse_number(r[col_idx]), (int, float))
-                )
-            top2 = sorted(amount_idxs, key=_num_count, reverse=True)[:2]
-            amt_idxs = sorted(top2)
+            # 优先识别 A 股常见「合并 + 母公司」四列并排表头，锁定合并列对
+            header_rows = rows[:3]
+            consol_idxs = []
+            for idx in amount_idxs:
+                col_head = ''.join(r[idx] for r in header_rows if idx < len(r))
+                if '合并' in col_head and '母公司' not in col_head:
+                    consol_idxs.append(idx)
+            if len(consol_idxs) == 2:
+                amt_idxs = sorted(consol_idxs)
+            else:
+                # 否则取数值最密的两列并保持从左到右顺序（本期/上期）
+                def _num_count(col_idx):
+                    return sum(
+                        1 for r in rows
+                        if col_idx < len(r) and isinstance(self._parse_number(r[col_idx]), (int, float))
+                    )
+                top2 = sorted(amount_idxs, key=_num_count, reverse=True)[:2]
+                amt_idxs = sorted(top2)
         elif len(amount_idxs) == 2:
             amt_idxs = amount_idxs
         elif len(amount_idxs) == 1:

@@ -161,15 +161,62 @@ FLAG_COLS = [
 
 
 def market_from_code(stock_code):
-    """Classify listing venue from 6-digit Chinese equity code."""
-    code = str(stock_code or "").strip()
-    if code.startswith(NEEQ_PREFIXES):
-        return "NEEQ"
-    if code.startswith("92"):
-        return "BSE"
-    if code.startswith("30"):
-        return "ChiNext"
+    """Classify listing venue from Chinese equity code, HKEX 5-digit code, or US ticker."""
+    code = str(stock_code or "").strip().upper()
+    if not code:
+        return "Other"
+    if code.isdigit():
+        if len(code) == 5:
+            return "HKEX"
+        if code.startswith(NEEQ_PREFIXES):
+            return "NEEQ"
+        if code.startswith("92"):
+            return "BSE"
+        if code.startswith("30"):
+            return "ChiNext"
+        if code.startswith("688"):
+            return "STAR"
+        if code.startswith(("60",)):
+            return "SSE"
+        if code.startswith(("00",)):
+            return "SZSE"
+        return "Other"
+    if re.fullmatch(r"[A-Z]{1,5}(?:[.-][A-Z])?", code):
+        return "US"
     return "Other"
+
+
+def _norm_en(item):
+    """Normalize English GAAP/IFRS line-item text for case-insensitive matching."""
+    text = str(item or "").strip().lower()
+    text = re.sub(r"[^a-z0-9\s/&'-]+", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def detect_financial_institution(income_df):
+    """Return True if an income statement looks like a bank/insurer rather than an industrial firm."""
+    if income_df is None or income_df.empty:
+        return False
+    col = income_df.columns[0]
+    items = [str(x).strip().lower() for x in income_df[col].tolist()[:40]]
+    joined = " | ".join(items)
+    bank_markers = (
+        "利息净收入",
+        "手续费及佣金净收入",
+        "已赚保费",
+        "net interest income",
+        "net premiums earned",
+        "provision for credit losses",
+    )
+    has_bank = any(m in joined for m in bank_markers)
+    has_cogs = any(
+        ("营业成本" in it and "营业总成本" not in it)
+        or "cost of revenue" in it
+        or "cost of goods sold" in it
+        or "cost of sales" in it
+        for it in items
+    )
+    return has_bank and not has_cogs
 
 
 def parse_csv_filename(filename):
@@ -185,14 +232,15 @@ def parse_csv_filename(filename):
 
 
 def iter_first_block(frame):
-    """Yield rows of the first statement; stop at a later ``项目`` header."""
+    """Yield rows of the first statement; stop at a later ``项目`` / header block."""
     if frame is None or frame.empty or len(frame.columns) < 2:
         return
     item_col = frame.columns[0]
     seen_data = False
     for _, row in frame.iterrows():
         item = str(row[item_col]).strip()
-        if item in ("项目", "nan", ""):
+        low = item.lower()
+        if item in ("项目", "nan", "") or low in ("item", "line item", "account", "metric"):
             if seen_data and item == "项目":
                 return
             continue
@@ -261,6 +309,11 @@ def score_revenue(item):
         return 2
     if text in ("营业收入", "一、营业收入", "一.营业收入") or text.startswith("一、营业收入"):
         return 1
+    en = _norm_en(text)
+    if en in ("total revenue", "total revenues", "total net sales", "revenues", "revenue", "net sales", "net revenues", "turnover"):
+        return 2
+    if en.startswith(("total revenue", "total net sales", "revenue from contracts", "net revenue")):
+        return 1
     return 0
 
 
@@ -272,6 +325,11 @@ def score_cogs(item):
         return 2
     if "营业成本" in text:
         return 1
+    en = _norm_en(text)
+    if en in ("cost of revenue", "cost of revenues", "cost of sales", "cost of goods sold", "total cost of sales", "total cost of revenue", "cogs"):
+        return 2
+    if en.startswith(("cost of revenue", "cost of goods sold", "cost of sales", "cost of products and services")):
+        return 1
     return 0
 
 
@@ -279,52 +337,91 @@ def score_total_operating_cost(item):
     text = str(item).strip()
     if "营业总成本" in text:
         return 1
+    en = _norm_en(text)
+    if en in ("total operating costs", "total costs and operating expenses", "total costs and expenses"):
+        return 1
     return 0
 
 
 def score_net_profit(item):
     text = str(item).strip()
-    if "净利润" not in text:
+    if "净利润" in text:
+        if text.startswith("其中"):
+            return 0
+        if any(token in text for token in ("持续经营", "终止经营", "归属于", "被合并", "少数股东")):
+            return 0
+        if text.startswith("四") or text.startswith("五"):
+            return 2
+        if text == "净利润" or text.startswith("净利润"):
+            return 1
         return 0
-    if text.startswith("其中"):
+    en = _norm_en(text)
+    if any(skip in en for skip in ("per share", "basic", "diluted", "comprehensive", "noncontrolling", "non-controlling", "continuing", "discontinued")):
         return 0
-    if any(token in text for token in ("持续经营", "终止经营", "归属于", "被合并", "少数股东")):
-        return 0
-    if text.startswith("四") or text.startswith("五"):
+    if en in ("net income", "net profit", "net income loss", "profit for the year", "profit for the period", "net earnings"):
         return 2
-    if text == "净利润" or text.startswith("净利润"):
+    if en.startswith(("net income", "net profit", "profit for the year", "net earnings")):
         return 1
     return 0
 
 
 def score_total_assets(item):
-    return 1 if str(item).strip() == "资产总计" else 0
+    if str(item).strip() == "资产总计":
+        return 1
+    en = _norm_en(item)
+    return 1 if en in ("total assets", "assets") else 0
 
 
 def score_current_assets(item):
-    return 1 if str(item).strip() == "流动资产合计" else 0
+    if str(item).strip() == "流动资产合计":
+        return 1
+    en = _norm_en(item)
+    return 1 if en in ("total current assets", "current assets") else 0
 
 
 def score_current_liabilities(item):
-    return 1 if str(item).strip() == "流动负债合计" else 0
+    if str(item).strip() == "流动负债合计":
+        return 1
+    en = _norm_en(item)
+    return 1 if en in ("total current liabilities", "current liabilities") else 0
 
 
 def score_total_liabilities(item):
-    return 1 if str(item).strip() == "负债合计" else 0
+    if str(item).strip() == "负债合计":
+        return 1
+    en = _norm_en(item)
+    if "equity" in en:
+        return 0
+    return 1 if en in ("total liabilities", "liabilities") else 0
 
 
 def score_equity(item):
     text = str(item).strip()
-    if "所有者权益" not in text:
+    if "所有者权益" in text:
+        if text.endswith("：") or text.endswith(":"):
+            return 0
+        if "负债和" in text:
+            return 0
+        if "归属于" in text:
+            return 1
+        if "合计" in text or text.endswith("合") or "股东权益" in text:
+            return 2
         return 0
-    if text.endswith("：") or text.endswith(":"):
+    en = _norm_en(text)
+    if "liabilities" in en:
         return 0
-    if "负债和" in text:
-        return 0
-    if "归属于" in text:
-        return 1
-    if "合计" in text or text.endswith("合") or "股东权益" in text:
+    if en in (
+        "total stockholders' equity",
+        "total shareholders' equity",
+        "total equity",
+        "stockholders' equity",
+        "shareholders' equity",
+        "total stockholders equity",
+        "total shareholders equity",
+    ):
         return 2
+    if en.startswith(("total stockholders", "total shareholders", "total equity")):
+        return 1
     return 0
 
 
@@ -332,15 +429,34 @@ def score_accounts_receivable(item):
     text = str(item).strip()
     if text == "应收账款":
         return 1
+    en = _norm_en(text)
+    if "other" in en or "non-current" in en:
+        return 0
+    if en in ("accounts receivable", "accounts receivable net", "trade receivables", "trade and other receivables", "accounts and notes receivable"):
+        return 2
+    if en.startswith(("accounts receivable", "trade receivables")):
+        return 1
     return 0
 
 
 def score_inventory(item):
-    return 1 if str(item).strip() == "存货" else 0
+    if str(item).strip() == "存货":
+        return 1
+    en = _norm_en(item)
+    return 1 if en in ("inventory", "inventories", "inventories net", "merchandise inventories") else 0
 
 
 def score_accounts_payable(item):
-    return 1 if str(item).strip() == "应付账款" else 0
+    if str(item).strip() == "应付账款":
+        return 1
+    en = _norm_en(item)
+    if "other" in en:
+        return 0
+    if en in ("accounts payable", "trade payables", "trade and other payables"):
+        return 2
+    if en.startswith(("accounts payable", "trade payables")):
+        return 1
+    return 0
 
 
 def statement_meta(long_df):
@@ -363,6 +479,21 @@ def score_ocf(item):
         return 2
     if text.startswith("经营活动产生的现金流量净"):
         return 1
+    en = _norm_en(text)
+    if "investing" in en or "financing" in en:
+        return 0
+    if en in (
+        "net cash provided by operating activities",
+        "net cash used in operating activities",
+        "net cash provided by used in operating activities",
+        "cash generated by operating activities",
+        "net cash from operating activities",
+        "operating cash flow",
+        "cash flows from operating activities",
+    ):
+        return 2
+    if "operating activities" in en and ("net cash" in en or "cash generated" in en or "cash provided" in en or "cash flows from" in en):
+        return 1
     return 0
 
 
@@ -371,55 +502,93 @@ def _exact_item(item, name):
 
 
 def score_cash(item):
-    return _exact_item(item, "货币资金")
+    if _exact_item(item, "货币资金"):
+        return 1
+    en = _norm_en(item)
+    if "restricted" in en or "beginning" in en or "ending" in en or "change" in en:
+        return 0
+    if en in ("cash and cash equivalents", "cash", "cash and short-term investments"):
+        return 2
+    if en.startswith("cash and cash equivalents"):
+        return 1
+    return 0
 
 
 def score_st_borrowings(item):
-    return _exact_item(item, "短期借款")
+    if _exact_item(item, "短期借款"):
+        return 1
+    en = _norm_en(item)
+    if en in ("short-term debt", "short term debt", "short-term borrowings", "short term borrowings", "commercial paper"):
+        return 1
+    return 0
 
 
 def score_current_portion_ltd(item):
     text = str(item).strip()
     if text.startswith("其中"):
         return 0
-    return 1 if text == "一年内到期的非流动负债" else 0
+    if text == "一年内到期的非流动负债":
+        return 1
+    en = _norm_en(text)
+    if en in ("current portion of long-term debt", "current portion of long term debt", "current maturities of long-term debt", "term debt current"):
+        return 1
+    return 0
 
 
 def score_other_receivables(item):
     text = str(item).strip()
     if text.startswith("其中"):
         return 0
-    return 1 if text == "其他应收款" else 0
+    if text == "其他应收款":
+        return 1
+    en = _norm_en(text)
+    return 1 if en in ("other receivables", "other current receivables", "vendor non-trade receivables") else 0
 
 
 def score_prepayments(item):
-    return _exact_item(item, "预付款项")
+    if _exact_item(item, "预付款项"):
+        return 1
+    en = _norm_en(item)
+    return 1 if en in ("prepaid expenses", "prepayments", "prepaid expenses and other current assets") else 0
 
 
 def score_goodwill(item):
-    return _exact_item(item, "商誉")
+    if _exact_item(item, "商誉"):
+        return 1
+    return 1 if _norm_en(item) == "goodwill" else 0
 
 
 def score_contract_liabilities(item):
-    return _exact_item(item, "合同负债")
+    if _exact_item(item, "合同负债"):
+        return 1
+    en = _norm_en(item)
+    return 1 if en in ("deferred revenue", "contract liabilities", "unearned revenue") else 0
 
 
 def score_advances_from_customers(item):
     text = str(item).strip()
     if text in ("预收款项", "预收账款"):
         return 1
-    return 0
+    en = _norm_en(text)
+    return 1 if en in ("customer deposits", "advances from customers") else 0
 
 
 def score_operating_profit(item):
     text = str(item).strip()
-    if "营业利润" not in text or "营业利润率" in text:
+    if "营业利润" in text:
+        if "营业利润率" in text or text.startswith("其中"):
+            return 0
+        if text.startswith("三"):
+            return 2
+        return 1
+    en = _norm_en(text)
+    if "margin" in en or "non-operating" in en or "non operating" in en:
         return 0
-    if text.startswith("其中"):
-        return 0
-    if text.startswith("三"):
+    if en in ("operating income", "operating profit", "income from operations", "operating income loss", "profit from operations"):
         return 2
-    return 1
+    if en.startswith(("operating income", "operating profit", "income from operations")):
+        return 1
+    return 0
 
 
 def score_selling_expense(item):
@@ -427,6 +596,9 @@ def score_selling_expense(item):
     if text.startswith("其中"):
         return 0
     if text == "销售费用" or text.startswith("销售费用"):
+        return 1
+    en = _norm_en(text)
+    if en in ("selling and marketing", "sales and marketing", "selling expenses", "distribution costs"):
         return 1
     return 0
 
@@ -437,6 +609,15 @@ def score_admin_expense(item):
         return 0
     if text == "管理费用" or text.startswith("管理费用"):
         return 1
+    en = _norm_en(text)
+    if en in (
+        "selling general and administrative",
+        "selling, general and administrative",
+        "general and administrative",
+        "administrative expenses",
+        "sg&a",
+    ):
+        return 1
     return 0
 
 
@@ -446,6 +627,9 @@ def score_rd_expense(item):
         return 0
     if text == "研发费用" or text.startswith("研发费用"):
         return 1
+    en = _norm_en(text)
+    if en in ("research and development", "research and development expenses", "r&d", "r&d expenses"):
+        return 1
     return 0
 
 
@@ -454,6 +638,9 @@ def score_finance_expense(item):
     if text.startswith("其中"):
         return 0
     if text == "财务费用" or text.startswith("财务费用"):
+        return 1
+    en = _norm_en(text)
+    if en in ("finance costs", "financial expenses", "net interest expense"):
         return 1
     return 0
 
@@ -466,6 +653,11 @@ def score_interest_expense(item):
         return 2
     if text == "利息费用" or text.startswith("利息费用"):
         return 1
+    en = _norm_en(text)
+    if "income" in en:
+        return 0
+    if en in ("interest expense", "interest and debt expense", "interest paid"):
+        return 1
     return 0
 
 
@@ -474,6 +666,9 @@ def score_non_operating_income(item):
     if "营业外支出" in text or text.startswith("其中"):
         return 0
     if "营业外收入" in text:
+        return 1
+    en = _norm_en(text)
+    if en in ("non-operating income", "other non-operating income"):
         return 1
     return 0
 
@@ -486,6 +681,11 @@ def score_other_income(item):
         return 2
     if "其他收益" in text:
         return 1
+    en = _norm_en(text)
+    if "comprehensive" in en:
+        return 0
+    if en in ("other income", "government grants", "other operating income"):
+        return 1
     return 0
 
 
@@ -495,6 +695,13 @@ def score_income_tax(item):
         return 0
     if "所得税费用" in text:
         return 1
+    en = _norm_en(text)
+    if "before" in en or "deferred" in en or "payable" in en or "paid" in en:
+        return 0
+    if en in ("provision for income taxes", "income tax expense", "income taxes", "income tax expense benefit", "taxation"):
+        return 2
+    if en.startswith(("provision for income tax", "income tax expense")):
+        return 1
     return 0
 
 
@@ -503,6 +710,9 @@ def score_sales_cash(item):
     if text.startswith("其中"):
         return 0
     if "销售商品" in text and "收到的现金" in text:
+        return 1
+    en = _norm_en(text)
+    if en in ("cash received from customers", "receipts from customers"):
         return 1
     return 0
 
@@ -515,6 +725,20 @@ def score_icf(item):
         return 2
     if text.startswith("投资活动产生的现金流量净"):
         return 1
+    en = _norm_en(text)
+    if "operating" in en or "financing" in en:
+        return 0
+    if en in (
+        "net cash used in investing activities",
+        "net cash provided by investing activities",
+        "net cash provided by used in investing activities",
+        "net cash from investing activities",
+        "investing cash flow",
+        "cash flows from investing activities",
+    ):
+        return 2
+    if "investing activities" in en and ("net cash" in en or "cash used" in en or "cash provided" in en):
+        return 1
     return 0
 
 
@@ -525,6 +749,20 @@ def score_fcf(item):
     if text == "筹资活动产生的现金流量净额":
         return 2
     if text.startswith("筹资活动产生的现金流量净"):
+        return 1
+    en = _norm_en(text)
+    if "operating" in en or "investing" in en:
+        return 0
+    if en in (
+        "net cash used in financing activities",
+        "net cash provided by financing activities",
+        "net cash provided by used in financing activities",
+        "net cash from financing activities",
+        "financing cash flow",
+        "cash flows from financing activities",
+    ):
+        return 2
+    if "financing activities" in en and ("net cash" in en or "cash used" in en or "cash provided" in en):
         return 1
     return 0
 

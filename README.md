@@ -1,7 +1,7 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml/badge.svg" alt="pages"></a>
-  <img src="https://img.shields.io/badge/Version-0.6.1-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.7.0-blue?logo=git&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/DuckDB-SQL%20%2B%20Parquet-FFF000?logo=duckdb&logoColor=black" alt="DuckDB">
   <img src="https://img.shields.io/badge/FastAPI-Docker-009688?logo=fastapi&logoColor=white" alt="FastAPI">
@@ -34,7 +34,7 @@ Financial statements from China's NEEQ (SME over-the-counter equity market) are 
 - **Accounting-first 4-layer data hygiene & statistical inference**: COGS-only gross margin (`97.6%`), non-positive equity ROE freezing, balance-sheet articulation (`644/645 = 99.8%`), CAS *Other Income* subsidy screening (`25.0%` of profitable firms), pure-NumPy **Mann-Whitney U tests + Bootstrap 95% CIs**, and leak-free in-fold CV preprocessing (`QuantileWinsorizer` + `SimpleImputer`).
 - **Modern SQL Analytics Warehouse (`sql/` + `warehouse_builder.py`)**: Materializes all 865 pure-NEEQ firms into a ZSTD-compressed **DuckDB + Parquet Star Schema** (`dim_company`, `fact_financials`, `fact_ratios`, `fact_red_flags`), window-function peer percentiles (`PERCENT_RANK()`, `NTILE(4)`), and automated SQL data-quality assertions verified in CI.
 - **Live Interactive Web Workbench (`web/` → GitHub Pages)**: Click [**georgeantares.github.io/neeq-financial-data-pipeline**](https://georgeantares.github.io/neeq-financial-data-pipeline/) to screen all **865 firms** with live one-page tearsheets, toggle outlier treatments in real time, stress-test the exact fitted L2 cash-gap model in a What-If simulator, download the ZSTD Parquet dataset, and execute arbitrary **SQL (CTEs & window functions)** directly in-browser via **SQLite WASM**.
-- **Optional Real-Time PDF Microservice (`api_server.py` + `Dockerfile` + `docker-compose.yml`)**: Spin up `docker compose up --build` to launch an all-in-one container (`http://localhost:8000` + Swagger `/docs`) where you can drag-and-drop **any** NEEQ annual-report PDF (`POST /api/analyze-pdf`) for real-time 3-statement extraction, CSRC classification, 7-rule red-flag audit, and Cash-Gap risk scoring.
+- **Optional Cross-Standard Universal Analyzer (`api_server.py` + `statement_adapters.py` + Docker)**: Spin up `docker compose up --build` to launch an all-in-one container (`http://localhost:8000` + Swagger `/docs`) supporting **China A-Share / BSE / NEEQ / English PDFs** (auto unit scaling for 元 / 千元 / 万元 / $M + 4-column consolidated detection), **multi-sheet Excel `.xlsx` / `.csv`** uploads (with bilingual downloadable templates), and **live US equity SEC EDGAR 10-K XBRL** lookup (`GET /api/sec/AAPL`, `MSFT`, `NVDA`, `TSLA`).
 
 ---
 
@@ -202,14 +202,14 @@ cd web && npm install && npm run dev
 ## Testing & CI
 
 ```bash
-# Python + DuckDB SQL + FastAPI unit & integration tests (118 tests)
+# Python + DuckDB SQL + FastAPI + Cross-Standard adapter tests (125 tests)
 python -m unittest discover -s tests -v
 
 # TypeScript strict typecheck + Vite production build
 cd web && npm ci && npm run build
 ```
 
-The test suite covers **118 unit & integration tests** across 20 modules—including crawler normalization, SQLite WAL state recovery, PDF continuation/split-column parsing, CSRC PDF sector extraction, pure-NumPy Mann-Whitney U & Bootstrap CIs, accounting metrics & subsidy flags, **DuckDB Star-Schema SQL execution & Parquet QA assertions** (`tests/test_warehouse.py`), **FastAPI endpoints & real/mocked PDF upload validation** (`tests/test_api_server.py`), leak-free in-fold winsorization, report-card rendering, and bundled `sample_data/` end-to-end checks. GitHub Actions runs **3 CI jobs** on every PR (`unittest`, `web-build`, and a live `docker-smoke` build + `/api/health` container probe) and automatically deploys `web/dist/` to **GitHub Pages** on merges to `main`.
+The test suite covers **125 unit & integration tests** across 21 modules—including crawler normalization, SQLite WAL state recovery, PDF continuation/split-column parsing, **unit/currency scaling & 4-column A-share selection**, **bilingual CAS/IFRS/US GAAP Excel/CSV & SEC EDGAR XBRL adapters** (`tests/test_universal_adapters.py`), CSRC PDF sector extraction, pure-NumPy Mann-Whitney U & Bootstrap CIs, **DuckDB Star-Schema SQL execution & Parquet QA assertions** (`tests/test_warehouse.py`), **FastAPI endpoints & real/mocked PDF upload validation** (`tests/test_api_server.py`), leak-free in-fold winsorization, report-card rendering, and bundled `sample_data/` end-to-end checks. GitHub Actions runs **3 CI jobs** on every PR (`unittest`, `web-build`, and a live `docker-smoke` build + `/api/health` container probe) and automatically deploys `web/dist/` to **GitHub Pages** on merges to `main`.
 
 ---
 
@@ -217,7 +217,8 @@ The test suite covers **118 unit & integration tests** across 20 modules—inclu
 
 ```text
 neeq-financial-data-pipeline/
-├── api_server.py                # Optional FastAPI real-time PDF parser & scoring microservice
+├── api_server.py                # FastAPI universal analyzer (PDF / Excel / CSV / SEC EDGAR)
+├── statement_adapters.py        # Multi-format adapters: Excel (.xlsx), CSV, SEC EDGAR XBRL & templates
 ├── main.py                      # CLI orchestrator for NEEQ / CNINFO crawl & parse
 ├── run_demo.py                  # Zero-crawl reproducible 25s demo on sample_data/
 ├── warehouse_builder.py         # DuckDB + Parquet Star-Schema builder & web data exporter
