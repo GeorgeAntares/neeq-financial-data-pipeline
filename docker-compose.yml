@@ -1,0 +1,18 @@
+services:
+  neeq-workbench:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: neeq-financial-workbench
+    ports:
+      - "8000:8000"
+    environment:
+      - NEEQ_MAX_UPLOAD_MB=50
+      - NEEQ_CORS_ORIGINS=http://localhost:5173,https://georgeantares.github.io
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
