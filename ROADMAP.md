@@ -3,8 +3,8 @@
 供抉择，不是施工清单。选定一条后再写具体任务。  
 A decision note, not a work queue. Pick one axis, then schedule tasks.
 
-当前版本 **v0.5.0**。采集 → 解析 → 预处理 → DuckDB/SQL 星型数仓 → 非参数假设检验 → 去泄漏风险模型 → 在线交互式研究工作台（GitHub Pages），全栈主干已在 **865 家纯新三板公司** 上完成端到端交付。  
-Current tag is **v0.5.0**. Crawl, parse, preprocess, DuckDB/Parquet SQL warehouse, non-parametric tests, leak-free risk modeling, and the live bilingual TypeScript/React/WASM workbench now run end-to-end across **865 pure-NEEQ firms**.
+当前版本 **v0.6.0**。采集 → 解析 → 预处理 → DuckDB/SQL 星型数仓 → 非参数假设检验 → 去泄漏风险模型 → 在线交互式研究工作台（GitHub Pages）→ **可选 FastAPI + Docker 实时 PDF 上传解析服务**，全栈闭环已在 **865 家纯新三板公司** 上完成端到端交付。  
+Current tag is **v0.6.0**. Crawl, parse, preprocess, DuckDB/Parquet SQL warehouse, non-parametric tests, leak-free risk modeling, the live bilingual workbench, and the containerized FastAPI PDF-upload microservice now run end-to-end.
 
 分析报告：[`ANALYSIS_REPORT.md`](ANALYSIS_REPORT.md) / [`ANALYSIS_REPORT.en.md`](ANALYSIS_REPORT.en.md)。指标口径：[`company_metrics_dictionary.md`](company_metrics_dictionary.md)。
 

@@ -1,0 +1,17 @@
+.git/
+.github/
+.trae/
+.vscode/
+.idea/
+__pycache__/
+*.pyc
+*.pyo
+output/
+tests/
+docs/
+ANALYSIS_PLAN.md
+web/node_modules/
+web/dist/
+web/public/wasm/
+*.log
+STOP.txt

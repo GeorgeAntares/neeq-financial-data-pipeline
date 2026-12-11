@@ -1,6 +1,6 @@
 export type Lang = 'en' | 'zh';
 
-export type TabId = 'overview' | 'screener' | 'statlab' | 'riskmodel' | 'sql';
+export type TabId = 'overview' | 'screener' | 'statlab' | 'riskmodel' | 'sql' | 'upload';
 
 export interface MetaInfo {
   version: string;

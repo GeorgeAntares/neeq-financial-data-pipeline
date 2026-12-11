@@ -56,8 +56,8 @@ export function flagMeta(key: string, lang: Lang): { label: string; rule: string
     flag_interest_cover_weak: {
       en: 'Weak Interest Cover',
       zh: '利息保障偏弱',
-      ruleEn: '(OP + Interest) / Interest < 3×',
-      ruleZh: '(营业利润 + 利息) / 利息 < 3 倍',
+      ruleEn: '(OP + Interest) / Interest < 2×',
+      ruleZh: '(营业利润 + 利息) / 利息 < 2 倍',
     },
     flag_subsidy_dependent: {
       en: 'Subsidy Dependent',
@@ -68,20 +68,20 @@ export function flagMeta(key: string, lang: Lang): { label: string; rule: string
     flag_cash_conversion_low: {
       en: 'Low Cash Conversion',
       zh: '收现率偏低',
-      ruleEn: 'Sales Cash / Revenue < 85%',
-      ruleZh: '销售商品收现 / 营收 < 85%',
+      ruleEn: 'Sales Cash / Revenue < 80%',
+      ruleZh: '销售商品收现 / 营收 < 80%',
     },
     flag_core_profit_off: {
       en: 'Core Profit Off',
       zh: '本业比偏离',
-      ruleEn: 'Core Profit Ratio < 70% or > 130%',
-      ruleZh: '本业比 < 70% 或 > 130%',
+      ruleEn: 'Core Profit Ratio < 90% or > 110%',
+      ruleZh: '本业比 < 90% 或 > 110%',
     },
     flag_goodwill: {
       en: 'High Goodwill',
       zh: '商誉偏高',
-      ruleEn: 'Goodwill / Total Assets > 20%',
-      ruleZh: '商誉 / 总资产 > 20%',
+      ruleEn: 'Goodwill / Total Assets > 10%',
+      ruleZh: '商誉 / 总资产 > 10%',
     },
     flag_other_receivables: {
       en: 'High Other Rec.',
@@ -92,8 +92,8 @@ export function flagMeta(key: string, lang: Lang): { label: string; rule: string
     flag_cash_debt_high: {
       en: 'High Cash & ST Debt',
       zh: '存贷双高',
-      ruleEn: 'Cash/Assets > 25% & ST Debt/Assets > 15%',
-      ruleZh: '货币资金/资产 > 25% 且 短债/资产 > 15%',
+      ruleEn: 'Cash/Assets > 20% & ST Debt/Assets > 20%',
+      ruleZh: '货币资金/资产 > 20% 且 短债/资产 > 20%',
     },
   };
   const m = map[key];
