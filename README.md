@@ -1,9 +1,10 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml/badge.svg" alt="pages"></a>
-  <img src="https://img.shields.io/badge/Version-0.5.0-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.6.0-blue?logo=git&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/DuckDB-SQL%20%2B%20Parquet-FFF000?logo=duckdb&logoColor=black" alt="DuckDB">
+  <img src="https://img.shields.io/badge/FastAPI-Docker-009688?logo=fastapi&logoColor=white" alt="FastAPI">
   <img src="https://img.shields.io/badge/TypeScript-React%20%2B%20WASM-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
 </p>
@@ -33,6 +34,7 @@ Financial statements from China's NEEQ (SME over-the-counter equity market) are 
 - **Accounting-first 4-layer data hygiene & statistical inference**: COGS-only gross margin (`97.6%`), non-positive equity ROE freezing, balance-sheet articulation (`644/645 = 99.8%`), CAS *Other Income* subsidy screening (`25.0%` of profitable firms), pure-NumPy **Mann-Whitney U tests + Bootstrap 95% CIs**, and leak-free in-fold CV preprocessing (`QuantileWinsorizer` + `SimpleImputer`).
 - **Modern SQL Analytics Warehouse (`sql/` + `warehouse_builder.py`)**: Materializes all 865 pure-NEEQ firms into a ZSTD-compressed **DuckDB + Parquet Star Schema** (`dim_company`, `fact_financials`, `fact_ratios`, `fact_red_flags`), window-function peer percentiles (`PERCENT_RANK()`, `NTILE(4)`), and automated SQL data-quality assertions verified in CI.
 - **Live Interactive Web Workbench (`web/` → GitHub Pages)**: Click [**georgeantares.github.io/neeq-financial-data-pipeline**](https://georgeantares.github.io/neeq-financial-data-pipeline/) to screen all **865 firms** with live one-page tearsheets, toggle outlier treatments in real time, stress-test the exact fitted L2 cash-gap model in a What-If simulator, download the ZSTD Parquet dataset, and execute arbitrary **SQL (CTEs & window functions)** directly in-browser via **SQLite WASM**.
+- **Optional Real-Time PDF Microservice (`api_server.py` + `Dockerfile` + `docker-compose.yml`)**: Spin up `docker compose up --build` to launch an all-in-one container (`http://localhost:8000` + Swagger `/docs`) where you can drag-and-drop **any** NEEQ annual-report PDF (`POST /api/analyze-pdf`) for real-time 3-statement extraction, CSRC classification, 7-rule red-flag audit, and Cash-Gap risk scoring.
 
 ---
 
@@ -178,13 +180,19 @@ python chart_catalog.py           # Organize figures by analytical question
 python warehouse_builder.py       # Build DuckDB + Parquet star schema & export web/public/data/
 ```
 
-### Run the Interactive Web Workbench Locally
+### Run the Interactive Web Workbench or All-in-One Docker App Locally
 
 ```bash
-cd web
-npm install
-npm run dev      # http://localhost:5173 (copies local sql-wasm.wasm automatically)
-npm run build    # TypeScript typecheck + production bundle -> web/dist/
+# Option A: One-command Docker (serves both React Workbench + FastAPI live PDF upload API on :8000)
+docker compose up --build
+# Open http://localhost:8000 (UI) or http://localhost:8000/docs (OpenAPI Swagger)
+
+# Option B: Local FastAPI backend only (connects seamlessly to live GitHub Pages or Vite dev)
+pip install -r requirements-api.txt
+uvicorn api_server:app --host 127.0.0.1 --port 8000
+
+# Option C: Frontend dev server only
+cd web && npm install && npm run dev
 ```
 
 > **Note on Modeling Rigor**: On the expanded **848-firm** pure-NEEQ labeled set (`115` positives, `13.6%`), predicting `Net Profit > 0 & OCF < 0` from non-leaky balance-sheet and income-statement ratios with **in-fold** `QuantileWinsorizer` + `SimpleImputer` achieves **Random Forest 5-fold ROC-AUC `0.638 ± 0.046`** and **PR-AUC `0.226 ± 0.026`** (+66% lift over `0.136` baseline; L2 Logit ROC-AUC `0.592 ± 0.050`). Earlier scripts (`ml_financial_health.py`, `ml_evaluation.py`, `shap_analysis.py`, `dl_financial_health.py`) remain archived as cash-flow control experiments, not credit ratings.
@@ -194,14 +202,14 @@ npm run build    # TypeScript typecheck + production bundle -> web/dist/
 ## Testing & CI
 
 ```bash
-# Python + DuckDB SQL warehouse unit tests (113 tests)
+# Python + DuckDB SQL + FastAPI unit & integration tests (118 tests)
 python -m unittest discover -s tests -v
 
 # TypeScript strict typecheck + Vite production build
 cd web && npm ci && npm run build
 ```
 
-The test suite covers **113 unit tests** across 19 modules—including crawler normalization, SQLite WAL state recovery, PDF continuation/split-column parsing, CSRC PDF sector extraction, pure-NumPy Mann-Whitney U & Bootstrap CIs, accounting metrics & subsidy flags, **DuckDB Star-Schema SQL execution & Parquet QA assertions** (`tests/test_warehouse.py`), leak-free in-fold winsorization, report-card rendering, and bundled `sample_data/` end-to-end checks. GitHub Actions runs both Python/DuckDB tests and the TypeScript/Vite build on every PR, and automatically deploys `web/dist/` to **GitHub Pages** on merges to `main`.
+The test suite covers **118 unit & integration tests** across 20 modules—including crawler normalization, SQLite WAL state recovery, PDF continuation/split-column parsing, CSRC PDF sector extraction, pure-NumPy Mann-Whitney U & Bootstrap CIs, accounting metrics & subsidy flags, **DuckDB Star-Schema SQL execution & Parquet QA assertions** (`tests/test_warehouse.py`), **FastAPI endpoints & real/mocked PDF upload validation** (`tests/test_api_server.py`), leak-free in-fold winsorization, report-card rendering, and bundled `sample_data/` end-to-end checks. GitHub Actions runs **3 CI jobs** on every PR (`unittest`, `web-build`, and a live `docker-smoke` build + `/api/health` container probe) and automatically deploys `web/dist/` to **GitHub Pages** on merges to `main`.
 
 ---
 

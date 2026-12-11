@@ -8,6 +8,7 @@ import {
   Download,
   Github,
   Languages,
+  Upload,
 } from 'lucide-react';
 import type { FirmRecord, Lang, TabId, WorkbenchBundle } from './types';
 import { OverviewTab } from './components/OverviewTab';
@@ -15,6 +16,7 @@ import { ScreenerTab } from './components/ScreenerTab';
 import { StatLabTab } from './components/StatLabTab';
 import { RiskModelTab } from './components/RiskModelTab';
 import { SqlPlaygroundTab } from './components/SqlPlaygroundTab';
+import { PdfUploadTab } from './components/PdfUploadTab';
 
 const TABS: { id: TabId; en: string; zh: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', en: 'Market Overview', zh: '市场总览', icon: LayoutDashboard },
@@ -22,6 +24,7 @@ const TABS: { id: TabId; en: string; zh: string; icon: typeof LayoutDashboard }[
   { id: 'statlab', en: 'Statistical & DuPont Lab', zh: '统计与杜邦实验室', icon: FlaskConical },
   { id: 'riskmodel', en: 'Risk Model & Simulator', zh: '风险模型与模拟器', icon: Cpu },
   { id: 'sql', en: 'SQL Warehouse', zh: 'SQL 数仓工作台', icon: Database },
+  { id: 'upload', en: 'Live PDF Parser (API)', zh: '实时 PDF 解析（API）', icon: Upload },
 ];
 
 export default function App() {
@@ -59,7 +62,7 @@ export default function App() {
                   {en ? 'NEEQ Financial Research Workbench' : '新三板（NEEQ）财报数据与风险研究工作台'}
                 </h1>
                 <span className="font-mono-num hidden rounded-full border border-[#D6D2C7] bg-[#FAF9F5] px-2 py-0.5 text-[10.5px] font-semibold text-[#475569] sm:inline-block">
-                  {data?.meta.version ?? 'v0.5.0'}
+                  v0.6.0
                 </span>
               </div>
               <p className="mt-0.5 text-[11.5px] text-[#555C66]">
@@ -168,6 +171,8 @@ export default function App() {
         {data && tab === 'riskmodel' && <RiskModelTab data={data} lang={lang} preloadedFirm={simFirm} />}
 
         {data && tab === 'sql' && <SqlPlaygroundTab data={data} lang={lang} />}
+
+        {data && tab === 'upload' && <PdfUploadTab data={data} lang={lang} />}
       </main>
 
       {/* Compact Footer */}

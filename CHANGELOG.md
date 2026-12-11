@@ -5,6 +5,18 @@ All notable changes follow Semantic Versioning and Keep a Changelog.
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-12-11
+
+新增可选 **FastAPI + Docker 实时年报 PDF 上传解析微服务**并与前端工作台无缝打通：一条 `docker compose up --build` 命令即可在本地启动“交互式前端 + 任意新三板年报 PDF 实时三表提取、CSRC 行业识别、7 项红旗审计与现金缺口风险评分”完整容器服务；纯静态 GitHub Pages 端无后端时优雅降级并提供离线示例预览。  
+Optional FastAPI + Docker microservice release: adds a containerized REST API (`POST /api/analyze-pdf`, `POST /api/score`, `GET /api/firms`, `GET /api/health`, Swagger `/docs`), multi-stage `Dockerfile`, `docker-compose.yml`, and a 6th workbench tab (`Live PDF Parser`) with CI Docker smoke testing.
+
+### Added / 新增
+
+- `api_server.py` & `requirements-api.txt`：新增 FastAPI 异步微服务（线程池隔离 PDF 解析、`%PDF-` 魔数校验与 50 MB 上传保护、复用 `PDFParser` + `sector_extractor` + `company_metrics` + L2 现金缺口模型，并支持挂载 `web/dist/` 实现前后端单容器一体部署） / Production FastAPI microservice with `%PDF-` validation, threadpool PDF parsing, full 3-statement/CSRC/7-flag/risk scoring, and optional static UI mounting
+- `Dockerfile`、`docker-compose.yml`、`.dockerignore`：多阶段 Docker 构建（Stage 1 `node:22-slim` 编译 React/WASM 前端；Stage 2 `python:3.11-slim` 非 root 运行 Uvicorn + `/api/health` 健康探针） / Multi-stage non-root Docker build with built-in healthcheck
+- `web/src/components/PdfUploadTab.tsx`：前端新增第 6 个页签「实时 PDF 解析（API）」，支持自动探测本地/容器 FastAPI 后端、拖拽上传任意新三板年报 PDF、实时渲染利润瀑布/风险归因/7 项红旗与提取三表 CSV 下载，并在静态模式提供一键离线示例预览 / Live PDF Upload tab with drag-and-drop parsing, extracted CSV export, Docker quickstart, and offline preview fallback
+- `tests/test_api_server.py` & `.github/workflows/test.yml`：新增 5 项 FastAPI 接口与真实/模拟 PDF 上传端到端测试（总计 **118 项单测**），并在 GitHub Actions CI 新增 `docker-smoke` 作业实测容器构建与 `/api/health` 探针 / 5 new FastAPI & PDF upload tests (118 total) plus `docker-smoke` CI job
+
 ## [v0.5.0] - 2026-12-11
 
 全栈数据工程与在线研究工作台升级（Python + DuckDB/SQL/Parquet + TypeScript/React/ECharts/SQLite WASM）：构建星型分析数仓与原生 `.sql` 模型，并上线零后端、支持中英文切换的 GitHub Pages 在线研究终端（覆盖全部 865 家纯新三板公司、动态一页纸 Tearsheet、非参数统计实验室、去泄漏风险模拟器与浏览器内 WASM SQL 工作台）。  

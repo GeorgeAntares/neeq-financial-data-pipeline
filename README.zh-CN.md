@@ -1,9 +1,10 @@
 <p align="center">
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/test.yml/badge.svg" alt="tests"></a>
   <a href="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml"><img src="https://github.com/GeorgeAntares/neeq-financial-data-pipeline/actions/workflows/pages.yml/badge.svg" alt="pages"></a>
-  <img src="https://img.shields.io/badge/Version-0.5.0-blue?logo=git&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.6.0-blue?logo=git&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/DuckDB-SQL%20%2B%20Parquet-FFF000?logo=duckdb&logoColor=black" alt="DuckDB">
+  <img src="https://img.shields.io/badge/FastAPI-Docker-009688?logo=fastapi&logoColor=white" alt="FastAPI">
   <img src="https://img.shields.io/badge/TypeScript-React%20%2B%20WASM-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
 </p>
@@ -32,6 +33,7 @@
 - 公司级指标、证监会 19 门类自动识别（98.4%）、非参数 Mann-Whitney U + Bootstrap 95% CI 检验、7 项红旗审计（含政府补助依赖）、杜邦 / PCA、公司一页纸报告卡及去泄漏现金缺口模型
 - **DuckDB + Parquet 星型 SQL 数仓**（`sql/01_star_schema.sql` ~ `05_audit_data_quality.sql` + `warehouse_builder.py`）：CTE、窗口函数（`PERCENT_RANK` / `NTILE`）与 SQL 自动化数据质量断言
 - **在线交互式工作台（`web/` → GitHub Pages）**：865 家公司筛选与动态一页纸 Tearsheet、四口径稳健性实验室、可拖动滑块的现金缺口 What-If 模拟器、支持直接写 SQL 的浏览器端 WASM 查询引擎，以及中英文一键切换与 Parquet 直接下载
+- **可选 FastAPI + Docker 实时 PDF 解析服务（`api_server.py` + `Dockerfile` + `docker-compose.yml`）**：一条 `docker compose up --build` 命令在 `http://localhost:8000` 同时启动交互式前端与实时上传解析接口（`POST /api/analyze-pdf` + Swagger `/docs`），支持拖入任意新三板年报 PDF 实时返回三表提取、CSRC 行业分类、7 项红旗体检与现金缺口打分
 
 默认数据源是 **NEEQ**。巨潮请加 `--source cninfo`。
 
