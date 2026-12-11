@@ -19,6 +19,17 @@ export interface MetaInfo {
   dupontMaxGap: number | null;
 }
 
+export interface SimilarPeer {
+  code: string;
+  name: string;
+  indEn?: string;
+  ind?: string;
+  sim: number;
+  gm: number | null;
+  roe: number | null;
+  nFlags: number;
+}
+
 export interface FirmRecord {
   code: string;
   name: string;
@@ -99,15 +110,7 @@ export interface FirmRecord {
   aiAnomalyScore?: number | null;
   aiIsAnomaly?: boolean;
   aiDrivers?: { feature: string; labelEn: string; labelZh: string; zScore: number }[];
-  similarPeers?: {
-    code: string;
-    name: string;
-    indEn: string;
-    sim: number;
-    gm: number | null;
-    roe: number | null;
-    nFlags: number;
-  }[];
+  similarPeers?: SimilarPeer[];
 }
 
 export interface SectorBenchmark {
